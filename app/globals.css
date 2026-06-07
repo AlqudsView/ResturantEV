@@ -1,0 +1,163 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f8f1e7;
+  --foreground: #2b1513;
+  --card: #fffdf9;
+  --card-foreground: #2b1513;
+  --muted: #f0e3d4;
+  --muted-foreground: #76625d;
+  --border: #dfcdbd;
+  --primary: #982828;
+  --primary-foreground: #ffffff;
+  --primary-deep: #6f171b;
+  --primary-soft: #f5dddd;
+  --accent: #b88a3b;
+  --accent-foreground: #2b1513;
+  --coffee: #321513;
+  --paper: #fffaf2;
+  --danger: #b4232d;
+  --warning: #b87320;
+  --success: #39715a;
+  --radius: 1.25rem;
+  --shadow-card: 0 18px 50px rgba(73, 31, 24, 0.08);
+  --shadow-lifted: 0 28px 70px rgba(73, 31, 24, 0.15);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 12% 8%, rgba(152, 40, 40, 0.06), transparent 28rem),
+    radial-gradient(circle at 88% 90%, rgba(184, 138, 59, 0.08), transparent 24rem),
+    var(--background);
+  color: var(--foreground);
+  font-family: "Noto Sans Arabic", Tajawal, Cairo, "Segoe UI", system-ui, sans-serif;
+  text-rendering: optimizeLegibility;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button,
+a,
+summary,
+label:has(input) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:not(:disabled),
+a[href],
+summary,
+label:has(input) {
+  cursor: pointer;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: "Noto Naskh Arabic", "Noto Sans Arabic", Tajawal, serif;
+  letter-spacing: -0.025em;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--primary) 22%, transparent);
+}
+
+.container-shell {
+  width: min(1240px, calc(100vw - 32px));
+  margin-inline: auto;
+}
+
+.brand-grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 30px 30px;
+}
+
+.brand-ring {
+  position: relative;
+}
+
+.brand-ring::before,
+.brand-ring::after {
+  position: absolute;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  content: "";
+  pointer-events: none;
+}
+
+.brand-ring::before {
+  inset: 9%;
+}
+
+.brand-ring::after {
+  inset: 18%;
+}
+
+.page-heading {
+  font-size: clamp(1.85rem, 3vw, 2.6rem);
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+.page-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--primary);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.surface-inset {
+  border: 1px solid color-mix(in srgb, var(--border) 78%, white);
+  border-radius: calc(var(--radius) - 0.25rem);
+  background: color-mix(in srgb, var(--paper) 88%, white);
+}
+
+table {
+  border-collapse: separate;
+}
+
+@media (max-width: 640px) {
+  .container-shell {
+    width: min(100% - 24px, 1240px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

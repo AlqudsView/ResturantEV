@@ -1,0 +1,181 @@
+# غماس بلدي | نبض الفريق
+
+منصة غماس بلدي الداخلية للتقييم الذاتي والذكاء التشغيلي. الواجهة عربية RTL ومصممة بهوية غماس بلدي لمتابعة جودة الفريق والتشغيل، والمنتج مبني حول قاعدتين حاسمتين:
+
+- كل سؤال يجب أن يكون مرتبطاً بمرجع واضح.
+- الموظف لا يستلم نتيجة تقييمه أو تقريره أو ملاحظات الإدارة داخل العميل.
+
+## التشغيل المحلي
+
+1. ثبّت الحزم:
+
+```bash
+npm install
+```
+
+2. انسخ ملف البيئة:
+
+```bash
+cp .env.example .env.local
+```
+
+3. أضف قيم Supabase:
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+OPENAI_API_KEY=
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+```
+
+`SUPABASE_SERVICE_ROLE_KEY` is required for the admin employee-creation workflow because only server-side privileged code should create Supabase Auth users. Never expose it to the browser.
+
+4. طبّق قاعدة البيانات على Supabase بالترتيب:
+
+```bash
+db/migrations/001_initial_schema.sql
+db/migrations/002_owner_signup.sql
+db/migrations/003_complete_workflow.sql
+db/migrations/004_sellable_product_upgrade.sql
+db/migrations/005_production_source_of_truth.sql
+db/migrations/006_owner_employee_creation_policies.sql
+db/migrations/007_repeatable_evaluation_assignments.sql
+db/migrations/008_jordanian_arabic_assessments.sql
+db/migrations/009_ghmas_baladi_branding.sql
+db/seed.sql
+```
+
+`db/seed.sql` no longer inserts demo records. Default restaurant positions, references, settings, and starter questions are created through `seed_restaurant_defaults()` and are run automatically by `complete_owner_signup()` for new organizations.
+
+Run the schema compatibility check after applying the migrations:
+
+```bash
+npm run check:db
+```
+
+To add or update the core restaurant roles with exactly 25 active,
+reference-backed Jordanian Arabic questions per position:
+
+```bash
+npm run seed:restaurant-questions
+```
+
+If the database has more than one organization, set
+`RESTAURANT_ORGANIZATION_ID` before running the command.
+
+5. شغّل التطبيق:
+
+```bash
+npm run dev
+```
+
+## حماية الأسئلة المرجعية
+
+جدول `questions` يحتوي على `reference_id not null` مع مفتاح أجنبي إلى `reference_sources`.
+
+يوجد trigger باسم `questions_reference_required` يستدعي `enforce_reference_backed_question()` قبل أي إضافة أو تعديل. هذا يمنع:
+
+- سؤال بدون مرجع.
+- سؤال مربوط بمرجع من مؤسسة مختلفة.
+- سؤال مربوط بمرجع غير نشط.
+- سؤال معتمد ونشط بدون purpose أو risk signal أو recommendation logic.
+
+واجهة الموظف لا تقرأ جدول `questions` مباشرة. بدلاً من ذلك تستخدم view باسم `employee_questions_safe`، وهي تعرض فقط نص السؤال والفئة وخيارات الإجابة للأسئلة المعتمدة والنشطة والمربوطة بمراجع نشطة. لا تعرض المرجع، الوزن، حدود الخطر، أو منطق توصيات الإدارة.
+
+## إخفاء نتائج الموظفين
+
+الموظف لا يقرأ جدول `evaluations` مباشرة. صفحة الموظف تستخدم view باسم `employee_evaluation_assignments_safe`، والحقول فيها محدودة إلى:
+
+- رقم التقييم
+- الحالة
+- اسم الدورة
+- الفرع
+- المنصب
+- مواعيد البداية والنهاية
+- تاريخ الإرسال
+
+لا توجد في هذا المسار أي حقول مثل:
+
+- `total_score`
+- `score_percentage`
+- `risk_level`
+- `consistency_score`
+- `overconfidence_flag`
+- `admin_notes`
+- team reports
+
+نتائج الإدارة تظهر من views منفصلة:
+
+- `admin_evaluation_results`
+- `admin_evaluation_answers`
+
+هذه views تستخدم `is_admin_for_org()` حتى لا تظهر إلا لـ `platform_owner`, `org_owner`, `admin`, أو `branch_manager` داخل الفرع المسموح.
+
+## سياسات RLS
+
+كل الجداول الحساسة عليها RLS. أهم القواعد:
+
+- الموظف يقرأ ملفه الشخصي وسجل الموظف المرتبط به فقط.
+- الموظف لا يملك policy لقراءة نتائج التقييم من جدول `evaluations`.
+- الموظف يرسل الإجابات عبر RPC آمنة باسم `submit_employee_evaluation`.
+- الإدارة تقرأ بيانات المؤسسة فقط، ومدير الفرع يقرأ فرعه فقط.
+- أسئلة ومراجع المؤسسة متاحة للإدارة فقط.
+- تقارير الفريق متاحة للإدارة فقط.
+
+## منطق التسجيل
+
+الدالة `submit_employee_evaluation()` داخل قاعدة البيانات:
+
+1. تتحقق أن التقييم يخص الموظف الحالي.
+2. تتحقق أن كل الأسئلة المعتمدة والمبنية على مراجع تمت الإجابة عنها.
+3. تتحقق من الملاحظات المطلوبة عند الدرجة المنخفضة.
+4. تتحقق من المثال المطلوب عند أعلى درجة.
+5. تحفظ الإجابات.
+6. تحسب النتيجة الموزونة.
+7. تحدد مستوى الخطر:
+   - 85-100: قوي
+   - 70-84: جيد
+   - 55-69: بحاجة تحسين
+   - أقل من 55: عالي الخطورة
+8. تحدث تقرير الفريق.
+
+النتيجة لا ترجع من الدالة إلى العميل. بعد الإرسال، يتم تحويل الموظف إلى صفحة التأكيد فقط.
+
+## إكمال تقرير الفريق
+
+`refresh_team_report()` تحسب:
+
+- عدد التقييمات المطلوبة.
+- عدد التقييمات المرسلة.
+- نسبة الاكتمال.
+- متوسط الفريق.
+- حالة التقرير.
+
+إذا كان عدد الإرسالات يساوي العدد المطلوب، يصبح التقرير `final`. قبل ذلك يبقى `incomplete`، مع السماح للإدارة برؤية نتائج الأفراد فوراً.
+
+## المسارات الأساسية
+
+- `/` الصفحة العامة.
+- `/login` تسجيل الدخول.
+- `/signup` إنشاء حساب صاحب مطعم أو مؤسسة.
+- `/employee/login` دخول الموظف.
+- `/employee` واجهة الموظف الآمنة.
+- `/employee/evaluations/[evaluationId]` التقييم بدون نتائج.
+- `/admin/dashboard` لوحة الإدارة.
+- `/admin/employees` إنشاء حساب موظف وتعيين تقييم نشط.
+- `/admin/questions` بنك الأسئلة المرجعية.
+- `/admin/evaluations/[evaluationId]` نتيجة فردية للإدارة فقط.
+- `/admin/team-reports/[cycleId]` تقرير الفريق.
+## Current admin workflow routes
+
+- `/admin/branches`
+- `/admin/positions`
+- `/admin/references`
+- `/admin/questions`
+- `/admin/evaluation-cycles`
+- `/admin/employees`
+- `/admin/reviews`
+- `/admin/reports`
+- `/admin/settings`

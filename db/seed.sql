@@ -1,0 +1,6 @@
+-- Default restaurant setup is now tenant-aware.
+-- After applying migrations, new owner signups run this automatically:
+--   select public.seed_restaurant_defaults('<organization-id>'::uuid, '<owner-profile-id>'::uuid);
+--
+-- For an existing organization, replace the ids below and run it manually:
+-- select public.seed_restaurant_defaults('00000000-0000-0000-0000-000000000000'::uuid, null);
