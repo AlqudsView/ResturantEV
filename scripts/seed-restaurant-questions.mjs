@@ -3,7 +3,7 @@ import process from "node:process";
 import { createClient } from "@supabase/supabase-js";
 
 const QUESTIONS_PER_POSITION = 25;
-const FRAMEWORK_VERSION = "restaurant-role-framework-v2-jo";
+const FRAMEWORK_VERSION = "restaurant-role-framework-v3-playful-jo";
 
 function loadLocalEnvironment() {
   if (!fs.existsSync(".env.local")) return;
@@ -86,6 +86,64 @@ const dimensions = [
     referenceEn: "Attendance, Handover, and Continuous Improvement Policy",
     referenceType: "people_policy",
     weight: 1
+  }
+];
+
+const answerScaleConfigs = [
+  {
+    key: "frequency",
+    name: "مقياس التكرار اليومي الممتع",
+    labels: [
+      { value: 1, label: "🚫 ولا مرة" },
+      { value: 2, label: "🌙 نادرا" },
+      { value: 3, label: "🙂 أحيانا" },
+      { value: 4, label: "💪 غالبا" },
+      { value: 5, label: "⭐ دائما" }
+    ]
+  },
+  {
+    key: "confidence",
+    name: "مقياس الثقة بالمهارة",
+    labels: [
+      { value: 1, label: "😕 مش متأكد" },
+      { value: 2, label: "🤝 أحتاج مساعدة" },
+      { value: 3, label: "🙂 أقدر غالبا" },
+      { value: 4, label: "💪 واثق" },
+      { value: 5, label: "🚀 أعلّم غيري" }
+    ]
+  },
+  {
+    key: "pressure",
+    name: "مقياس الأداء وقت الضغط",
+    labels: [
+      { value: 1, label: "😵 بتلخبط" },
+      { value: 2, label: "😬 بصعوبة" },
+      { value: 3, label: "🙂 بمشي الحال" },
+      { value: 4, label: "💪 بضل ثابت" },
+      { value: 5, label: "🔥 بلمّ الشفت" }
+    ]
+  },
+  {
+    key: "action",
+    name: "مقياس التصرف عند المشكلة",
+    labels: [
+      { value: 1, label: "🙈 بتأخر" },
+      { value: 2, label: "👀 أحتاج تذكير" },
+      { value: 3, label: "🙂 أتصرف" },
+      { value: 4, label: "📣 أبلغ بسرعة" },
+      { value: 5, label: "🛠️ أحل وأتابع" }
+    ]
+  },
+  {
+    key: "growth",
+    name: "مقياس التطوير والتحسن",
+    labels: [
+      { value: 1, label: "😶 لا أراجع" },
+      { value: 2, label: "👀 إذا تذكرت" },
+      { value: 3, label: "🙂 أتعلم شوي" },
+      { value: 4, label: "📝 أراجع وأعدل" },
+      { value: 5, label: "🌟 أطور الطريقة" }
+    ]
   }
 ];
 
@@ -352,13 +410,48 @@ const roles = [
   }
 ];
 
-function questionVariants(competency) {
+const dimensionEmoji = {
+  safety: "🧼",
+  execution: "⏱️",
+  quality: "✨",
+  service: "🤝",
+  reliability: "🌱"
+};
+
+function questionVariants(competency, dimensionKey) {
+  const emoji = dimensionEmoji[dimensionKey] ?? "⭐";
+
   return [
-    `بتلتزم بـ${competency} بكل شفت ومن غير ما حدا يذكّرك؟`,
-    `بتقدر تطبّق ${competency} صح وبنفس المستوى كل مرة؟`,
-    `وقت الضغط، بتضل محافظ على ${competency} من غير استعجال أو تقصير؟`,
-    `إذا صار خلل بموضوع ${competency}، بتتصرف بسرعة وبتبلّغ المسؤول؟`,
-    `بتراجع شغلك وبتدور على طريقة تحسّن فيها ${competency}؟`
+    {
+      text: `${emoji} خلال الشفت، قديش بتطبق "${competency}" بدون ما حدا يذكرك؟`,
+      scaleKey: "frequency",
+      requiresNoteOnLowScore: true,
+      requiresExampleOnHighScore: false
+    },
+    {
+      text: `💪 لو استلمت مهمة تخص "${competency}"، قديش بتحس حالك جاهز تعملها صح؟`,
+      scaleKey: "confidence",
+      requiresNoteOnLowScore: true,
+      requiresExampleOnHighScore: true
+    },
+    {
+      text: `🔥 وقت الزحمة والضغط، قديش بتقدر تحافظ على "${competency}" بدون لخبطة؟`,
+      scaleKey: "pressure",
+      requiresNoteOnLowScore: true,
+      requiresExampleOnHighScore: false
+    },
+    {
+      text: `🛠️ إذا صار خلل أو ملاحظة في "${competency}"، قديش بتتصرف وتبلغ بسرعة؟`,
+      scaleKey: "action",
+      requiresNoteOnLowScore: true,
+      requiresExampleOnHighScore: false
+    },
+    {
+      text: `🌟 بعد الشفت، قديش بتراجع نفسك وتطور طريقتك في "${competency}"؟`,
+      scaleKey: "growth",
+      requiresNoteOnLowScore: false,
+      requiresExampleOnHighScore: true
+    }
   ];
 }
 
@@ -385,7 +478,7 @@ async function updateById(table, id, payload) {
 
 for (const restaurantRole of roles) {
   const generated = dimensions.flatMap((dimension) =>
-    questionVariants(restaurantRole.competencies[dimension.key])
+    questionVariants(restaurantRole.competencies[dimension.key], dimension.key)
   );
   if (generated.length !== QUESTIONS_PER_POSITION) {
     throw new Error(
@@ -417,28 +510,35 @@ const ownerProfile = profiles.find(
     profile.active &&
     ["platform_owner", "org_owner", "admin"].includes(profile.role)
 );
-const answerScale = scales.find(
+const organizationScales = scales.filter(
   (scale) => scale.organization_id === organization.id
 );
+const answerScalesByKey = new Map();
 
-if (!answerScale) {
-  throw new Error("No answer scale exists for the restaurant.");
+for (const scaleConfig of answerScaleConfigs) {
+  let scale = organizationScales.find((item) => item.name === scaleConfig.name);
+
+  if (!scale && scaleConfig.key === "frequency" && organizationScales.length > 0) {
+    scale = organizationScales[0];
+  }
+
+  const payload = {
+    organization_id: organization.id,
+    name: scaleConfig.name,
+    labels: scaleConfig.labels,
+    min_value: 1,
+    max_value: 5
+  };
+
+  if (scale) {
+    await updateById("answer_scales", scale.id, payload);
+  } else {
+    scale = await insertOne("answer_scales", payload, "id,organization_id,name");
+    organizationScales.push(scale);
+  }
+
+  answerScalesByKey.set(scaleConfig.key, scale);
 }
-
-const { error: scaleError } = await supabase
-  .from("answer_scales")
-  .update({
-    name: "مقياس الالتزام بالشغل",
-    labels: [
-      { value: 1, label: "أبدًا" },
-      { value: 2, label: "نادر" },
-      { value: 3, label: "مرات" },
-      { value: 4, label: "غالبًا" },
-      { value: 5, label: "دايمًا" }
-    ]
-  })
-  .eq("id", answerScale.id);
-if (scaleError) throw scaleError;
 
 const existingReferences = (
   await selectAll(
@@ -590,30 +690,37 @@ for (const restaurantRole of roles) {
     const category = categoriesByDimension.get(dimension.key);
     const reference = referencesByDimension.get(dimension.key);
     const questions = questionVariants(
-      restaurantRole.competencies[dimension.key]
+      restaurantRole.competencies[dimension.key],
+      dimension.key
     );
 
     for (let index = 0; index < questions.length; index += 1) {
+      const question = questions[index];
+      const questionScale = answerScalesByKey.get(question.scaleKey);
+      if (!questionScale) {
+        throw new Error(`Missing answer scale for ${question.scaleKey}.`);
+      }
+
       const referenceNote = `${FRAMEWORK_VERSION}:${restaurantRole.nameEn}:${dimension.key}:${index + 1}`;
       desiredNotes.push(referenceNote);
       const payload = {
         organization_id: organization.id,
         position_id: position.id,
         category_id: category.id,
-        question_text_ar: questions[index],
+        question_text_ar: question.text,
         question_text_en: null,
-        answer_scale_id: answerScale.id,
+        answer_scale_id: questionScale.id,
         weight: dimension.weight,
         reference_id: reference.id,
         reference_note: referenceNote,
         question_type: "scale",
         is_reverse_question: false,
-        requires_example_on_high_score: false,
-        requires_note_on_low_score: false,
-        risk_flag_threshold: null,
-        evaluation_purpose: `نشوف قديش الموظف ملتزم بمعيار ${dimension.nameAr} بشغله اليومي.`,
-        risk_signal_low: `العلامة الواطية معناها إنه في نقطة ضعف واضحة بمعيار ${dimension.nameAr} وبدها متابعة.`,
-        admin_recommendation_logic: `احكوا مع الموظف بهدوء، راجعوا معه معيار ${dimension.nameAr}، واتفقوا على خطوة تحسين واضحة وموعد متابعة.`,
+        requires_example_on_high_score: question.requiresExampleOnHighScore,
+        requires_note_on_low_score: question.requiresNoteOnLowScore,
+        risk_flag_threshold: 2,
+        evaluation_purpose: `نقيس معيار ${dimension.nameAr} بطريقة سهلة للموظف ومبنية على سلوك يومي واضح.`,
+        risk_signal_low: `إجابة منخفضة تعني أن الموظف يحتاج دعما مباشرا أو توضيحا عملياً في معيار ${dimension.nameAr}.`,
+        admin_recommendation_logic: `راجعوا إجابات معيار ${dimension.nameAr}، اختاروا أضعف سؤال، ثم اعطوا تدريب شفت قصير مع مثال عملي وموعد متابعة.`,
         answer_type: "rating_1_5",
         required: true,
         sort_order: sortOrder,

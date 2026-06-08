@@ -6,6 +6,7 @@ import { signupAction } from "@/lib/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/components/ui/password-input";
 
 export function SignupForm() {
   const [state, formAction, pending] = useActionState(signupAction, {});
@@ -26,10 +27,9 @@ export function SignupForm() {
       </div>
       <div className="space-y-2">
         <Label htmlFor="password">كلمة المرور</Label>
-        <Input
+        <PasswordInput
           id="password"
           name="password"
-          type="password"
           required
           minLength={8}
           autoComplete="new-password"

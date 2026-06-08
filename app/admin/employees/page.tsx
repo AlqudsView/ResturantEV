@@ -5,7 +5,10 @@ import { ConfirmActionButton } from "@/components/admin/ConfirmActionButton";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { deactivateEmployeeAction } from "@/lib/actions/employees";
+import {
+  activateEmployeeAction,
+  deactivateEmployeeAction
+} from "@/lib/actions/employees";
 import { requireAdminProfile } from "@/lib/auth/session";
 import {
   getEmployeeSetupOptions,
@@ -101,7 +104,7 @@ export default async function EmployeesPage() {
                   </td>
                   <td className="border-y border-[var(--border)] px-3 py-3">
                     <Badge tone={employee.active ? "success" : "muted"}>
-                      {employee.active ? employee.inviteStatus : "inactive"}
+                      {employee.active ? "نشط" : "معطل"}
                     </Badge>
                   </td>
                   <td className="rounded-l-xl border-y border-l border-[var(--border)] px-3 py-3">
@@ -130,7 +133,14 @@ export default async function EmployeesPage() {
                           label="تعطيل"
                         />
                       ) : (
-                        <span className="text-xs text-[var(--muted-foreground)]">معطل</span>
+                        <ConfirmActionButton
+                          id={employee.id}
+                          action={activateEmployeeAction}
+                          message="هل تريد تنشيط حساب هذا الموظف؟"
+                          label="تنشيط"
+                          variant="default"
+                          icon="power"
+                        />
                       )}
                     </div>
                   </td>

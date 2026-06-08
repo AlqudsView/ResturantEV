@@ -46,14 +46,15 @@ function NavigationLinks({ mobile = false }: { mobile?: boolean }) {
           <Link
             key={link.href}
             href={link.href}
+            aria-current={active ? "page" : undefined}
             className={cn(
-              "group flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-bold transition",
+              "group flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-extrabold transition",
               mobile
                 ? active
                   ? "bg-[var(--primary)] text-white"
                   : "border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]"
                 : active
-                  ? "bg-white text-[var(--primary-deep)] shadow-[0_10px_26px_rgba(48,15,14,0.18)]"
+                  ? "bg-[#fffaf2] !text-[#321513] shadow-[0_10px_26px_rgba(48,15,14,0.18)]"
                   : "text-white/70 hover:bg-white/10 hover:text-white"
             )}
           >
@@ -71,7 +72,14 @@ function NavigationLinks({ mobile = false }: { mobile?: boolean }) {
             >
               <link.icon className="h-4 w-4" />
             </span>
-            {link.label}
+            <span
+              className={cn(
+                "min-w-0 flex-1 truncate text-right leading-6",
+                active && !mobile ? "!text-[#321513]" : null
+              )}
+            >
+              {link.label}
+            </span>
           </Link>
         );
       })}

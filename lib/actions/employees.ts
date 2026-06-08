@@ -327,11 +327,16 @@ export async function assignEvaluationToEmployeeAction(
     }
   }
 
-  const { count: existingAssignments } = await supabase
+  const { data: latestAssignment } = await supabase
     .from("evaluation_assignments")
-    .select("id", { count: "exact", head: true })
+    .select("attempt_number")
     .eq("organization_id", profile.organization_id)
-    .eq("employee_id", parsed.data.employeeId);
+    .eq("employee_id", parsed.data.employeeId)
+    .order("attempt_number", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const nextAttemptNumber =
+    Number((latestAssignment as Record<string, unknown> | null)?.attempt_number ?? 0) + 1;
 
   const evaluatorId =
     parsed.data.evaluatorType === "self"
@@ -355,7 +360,7 @@ export async function assignEvaluationToEmployeeAction(
       status: "pending",
       due_at: dueDate ? dueDate.toISOString() : null,
       notes: parsed.data.notes?.trim() || null,
-      attempt_number: (existingAssignments ?? 0) + 1
+      attempt_number: nextAttemptNumber
     })
     .select("id")
     .single();
@@ -441,7 +446,7 @@ export async function updateEvaluationAssignmentStatusAction(formData: FormData)
   revalidatePath("/admin/reports");
 }
 
-export async function deactivateEmployeeAction(formData: FormData) {
+async function setEmployeeAccountActive(formData: FormData, active: boolean) {
   const profile = await requireAdminProfile();
   const id = z.uuid().parse(formData.get("id"));
 
@@ -459,7 +464,11 @@ export async function deactivateEmployeeAction(formData: FormData) {
 
   const { error } = await supabase
     .from("employees")
-    .update({ status: "inactive", employment_status: "inactive", active: false })
+    .update({
+      status: active ? "active" : "inactive",
+      employment_status: active ? "active" : "inactive",
+      active
+    })
     .eq("id", id)
     .eq("organization_id", profile.organization_id);
 
@@ -469,14 +478,36 @@ export async function deactivateEmployeeAction(formData: FormData) {
   if (profileId) {
     const { error: profileError } = await supabase
       .from("profiles")
-      .update({ active: false })
+      .update({ active })
       .eq("id", profileId)
       .eq("organization_id", profile.organization_id);
 
     if (profileError) throw new Error(profileError.message);
   }
 
+  await supabase.from("audit_logs").insert({
+    organization_id: profile.organization_id,
+    actor_profile_id: profile.id,
+    action: active ? "activate_employee" : "deactivate_employee",
+    entity_type: "employee",
+    entity_id: id,
+    metadata: {
+      profile_id: profileId ?? null,
+      active
+    }
+  });
+
   revalidatePath("/admin/employees");
+  revalidatePath(`/admin/employees/${id}`);
   revalidatePath("/admin/dashboard");
   revalidatePath("/admin/reports");
+  revalidatePath("/employee");
+}
+
+export async function activateEmployeeAction(formData: FormData) {
+  await setEmployeeAccountActive(formData, true);
+}
+
+export async function deactivateEmployeeAction(formData: FormData) {
+  await setEmployeeAccountActive(formData, false);
 }

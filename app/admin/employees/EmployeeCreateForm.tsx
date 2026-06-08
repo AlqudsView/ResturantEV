@@ -8,6 +8,7 @@ import { createEmployeeAction } from "@/lib/actions/employees";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/components/ui/password-input";
 import type { EmployeeSetupOptions } from "@/lib/data/admin";
 
 export function EmployeeCreateForm({ options }: { options: EmployeeSetupOptions }) {
@@ -27,7 +28,7 @@ export function EmployeeCreateForm({ options }: { options: EmployeeSetupOptions 
       </div>
       <div className="space-y-2">
         <Label htmlFor="password">كلمة مرور مؤقتة</Label>
-        <Input id="password" name="password" type="password" minLength={8} required />
+        <PasswordInput id="password" name="password" minLength={8} required />
       </div>
       <div className="space-y-2">
         <Label htmlFor="phone">الهاتف</Label>

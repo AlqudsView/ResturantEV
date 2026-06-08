@@ -1,11 +1,16 @@
 import Link from "next/link";
 import { ArrowRight, ClipboardCheck, FileText } from "lucide-react";
+import { ConfirmActionButton } from "@/components/admin/ConfirmActionButton";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireAdminProfile } from "@/lib/auth/session";
 import { getEmployeeProfileForAdmin } from "@/lib/data/admin";
-import { updateEvaluationAssignmentStatusAction } from "@/lib/actions/employees";
+import {
+  activateEmployeeAction,
+  deactivateEmployeeAction,
+  updateEvaluationAssignmentStatusAction
+} from "@/lib/actions/employees";
 import { formatDate, formatPercent } from "@/lib/utils";
 import { EvaluationAssignmentDialog } from "../EvaluationAssignmentDialog";
 
@@ -50,6 +55,7 @@ export default async function AdminEmployeeProfilePage({
   const [{ employeeId }, query] = await Promise.all([params, searchParams]);
   const profile = await requireAdminProfile();
   const employee = await getEmployeeProfileForAdmin(profile, employeeId);
+  const showAssignmentForm = query.assign === "1" && employee.active;
 
   return (
     <div className="space-y-6">
@@ -64,12 +70,45 @@ export default async function AdminEmployeeProfilePage({
             {employee.branchName} - {employee.positionName}
           </p>
         </div>
+        <div className="flex flex-wrap gap-2">
+          {employee.active && !showAssignmentForm ? (
+            <EvaluationAssignmentDialog
+              employeeId={employee.id}
+              options={employee.assignmentOptions}
+            />
+          ) : null}
+          {employee.active ? (
+            <ConfirmActionButton
+              id={employee.id}
+              action={deactivateEmployeeAction}
+              message="هل تريد تعطيل حساب هذا الموظف؟"
+              label="تعطيل الحساب"
+            />
+          ) : (
+            <ConfirmActionButton
+              id={employee.id}
+              action={activateEmployeeAction}
+              message="هل تريد تنشيط حساب هذا الموظف؟"
+              label="تنشيط الحساب"
+              variant="default"
+              icon="power"
+            />
+          )}
+        </div>
+      </div>
+
+      {showAssignmentForm ? (
         <EvaluationAssignmentDialog
           employeeId={employee.id}
           options={employee.assignmentOptions}
-          defaultOpen={query.assign === "1"}
+          defaultOpen
         />
-      </div>
+      ) : null}
+      {query.assign === "1" && !employee.active ? (
+        <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900">
+          لا يمكن تعيين تقييم لموظف معطل. نشط حساب الموظف أولا ثم عيّن التقييم.
+        </p>
+      ) : null}
 
       <div className="grid gap-4 md:grid-cols-4">
         <Card>

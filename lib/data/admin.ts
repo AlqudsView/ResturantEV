@@ -2,6 +2,10 @@
 
 import { notFound } from "next/navigation";
 import { getOrganizationSettingsById } from "@/lib/data/organization";
+import {
+  calculateTeamCompatibility,
+  type TeamEvaluationScore
+} from "@/lib/scoring/team-compatibility";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { AdminEvaluationResult, AnswerScaleOption, Profile, TeamReport } from "@/types/app";
 
@@ -231,6 +235,172 @@ function rounded(value: number) {
 
 const submittedAssignmentStatuses = new Set(["submitted", "reviewed", "closed"]);
 
+async function getTeamCompatibilityForDashboard(
+  profile: Profile
+) {
+  const supabase = await createSupabaseServerClient();
+  const organizationId = orgId(profile);
+
+  const { data: activeCycle } = await supabase
+    .from("evaluation_cycles")
+    .select("id, name, title")
+    .eq("organization_id", organizationId)
+    .eq("status", "active")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  let cycle = activeCycle as Record<string, unknown> | null;
+
+  if (!cycle) {
+    const { data: latestCycle } = await supabase
+      .from("evaluation_cycles")
+      .select("id, name, title")
+      .eq("organization_id", organizationId)
+      .neq("status", "archived")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    cycle = latestCycle as Record<string, unknown> | null;
+  }
+
+  if (!cycle) {
+    return calculateTeamCompatibility({
+      evaluations: [],
+      requiredCount: 0,
+      cycleLabel: null
+    });
+  }
+
+  const cycleId = text(cycle.id);
+  const cycleLabel = text(cycle.name ?? cycle.title, "دورة التقييم");
+  const { data: assignments } = await supabase
+    .from("evaluation_assignments")
+    .select(
+      "id, employee_id, branch_id, position_id, status, assigned_at, submitted_at"
+    )
+    .eq("organization_id", organizationId)
+    .eq("cycle_id", cycleId)
+    .neq("status", "cancelled")
+    .order("assigned_at", { ascending: false })
+    .limit(1000);
+
+  const assignmentRows = asRows(assignments);
+  const requiredEmployeeIds = new Set(
+    assignmentRows.map((assignment) => text(assignment.employee_id))
+  );
+  const completedAssignments = assignmentRows.filter((assignment) =>
+    submittedAssignmentStatuses.has(text(assignment.status))
+  );
+  const completedAssignmentIds = completedAssignments.map((assignment) =>
+    text(assignment.id)
+  );
+  const completedEmployeeIds = Array.from(
+    new Set(completedAssignments.map((assignment) => text(assignment.employee_id)))
+  );
+  const completedBranchIds = Array.from(
+    new Set(completedAssignments.map((assignment) => text(assignment.branch_id)))
+  );
+  const completedPositionIds = Array.from(
+    new Set(completedAssignments.map((assignment) => text(assignment.position_id)))
+  );
+
+  if (completedAssignmentIds.length === 0) {
+    return calculateTeamCompatibility({
+      evaluations: [],
+      requiredCount: requiredEmployeeIds.size,
+      cycleLabel
+    });
+  }
+
+  const [{ data: scores }, { data: employees }, { data: branches }, { data: positions }] =
+    await Promise.all([
+      supabase
+        .from("evaluation_scores")
+        .select("assignment_id, total_score, category_scores")
+        .eq("organization_id", organizationId)
+        .in("assignment_id", completedAssignmentIds),
+      supabase
+        .from("employees")
+        .select("id, full_name")
+        .eq("organization_id", organizationId)
+        .in("id", completedEmployeeIds),
+      supabase
+        .from("branches")
+        .select("id, name_ar")
+        .eq("organization_id", organizationId)
+        .in("id", completedBranchIds),
+      supabase
+        .from("positions")
+        .select("id, name_ar")
+        .eq("organization_id", organizationId)
+        .in("id", completedPositionIds)
+    ]);
+
+  const scoreByAssignment = new Map(
+    asRows(scores).map((score) => [
+      text(score.assignment_id),
+      {
+        totalScore: Number(score.total_score ?? 0),
+        categoryScores:
+          score.category_scores &&
+          typeof score.category_scores === "object" &&
+          !Array.isArray(score.category_scores)
+            ? (score.category_scores as Record<string, number>)
+            : {}
+      }
+    ])
+  );
+  const employeeNames = new Map(
+    asRows(employees).map((employee) => [
+      text(employee.id),
+      text(employee.full_name, "موظف")
+    ])
+  );
+  const branchNames = new Map(
+    asRows(branches).map((branch) => [
+      text(branch.id),
+      text(branch.name_ar, "غير محدد")
+    ])
+  );
+  const positionNames = new Map(
+    asRows(positions).map((position) => [
+      text(position.id),
+      text(position.name_ar, "غير محدد")
+    ])
+  );
+
+  const latestEvaluationByEmployee = new Map<string, TeamEvaluationScore>();
+
+  for (const assignment of completedAssignments) {
+    const employeeId = text(assignment.employee_id);
+    if (latestEvaluationByEmployee.has(employeeId)) continue;
+
+    const score = scoreByAssignment.get(text(assignment.id));
+    if (!score || !Number.isFinite(score.totalScore)) continue;
+
+    const branchId = text(assignment.branch_id);
+    const positionId = text(assignment.position_id);
+    latestEvaluationByEmployee.set(employeeId, {
+      employeeId,
+      employeeName: employeeNames.get(employeeId) ?? "موظف",
+      branchId,
+      branchName: branchNames.get(branchId) ?? "غير محدد",
+      positionId,
+      positionName: positionNames.get(positionId) ?? "غير محدد",
+      totalScore: score.totalScore,
+      categoryScores: score.categoryScores
+    });
+  }
+
+  return calculateTeamCompatibility({
+    evaluations: Array.from(latestEvaluationByEmployee.values()),
+    requiredCount: requiredEmployeeIds.size,
+    cycleLabel
+  });
+}
+
 function mapAverages<T extends { key: string; label: string; score: number }>(items: T[]) {
   const grouped = new Map<string, { label: string; scores: number[] }>();
 
@@ -259,7 +429,8 @@ export async function getAdminDashboard(profile: Profile) {
     { count: employees },
     { count: activeCycles },
     { data: reports },
-    { data: latestSubmissions }
+    { data: latestSubmissions },
+    teamCompatibility
   ] = await Promise.all([
     supabase
       .from("branches")
@@ -289,7 +460,8 @@ export async function getAdminDashboard(profile: Profile) {
       .select("id, employee_name, position_name, branch_name, score_percentage, submitted_at")
       .eq("organization_id", organizationId)
       .order("submitted_at", { ascending: false })
-      .limit(5)
+      .limit(5),
+    getTeamCompatibilityForDashboard(profile)
   ]);
 
   const currentReport = (reports?.[0] ?? {}) as Record<string, unknown>;
@@ -302,6 +474,7 @@ export async function getAdminDashboard(profile: Profile) {
     teamStrengthScore: Number(currentReport.overall_score ?? 0),
     submittedCount: Number(currentReport.submitted_count ?? 0),
     requiredCount: Number(currentReport.required_count ?? 0),
+    teamCompatibility,
     latestSubmissions: asRows(latestSubmissions).map((row) => ({
       id: text(row.id),
       employeeName: text(row.employee_name),
@@ -558,7 +731,7 @@ export async function getEmployeesForAdmin(
       supabase
         .from("employees")
         .select(
-          "id, full_name, email, branch_id, position_id, invite_status, active, created_at"
+          "id, full_name, email, branch_id, position_id, invite_status, active, status, employment_status, created_at"
         )
         .eq("organization_id", organizationId)
         .order("created_at", { ascending: false }),
@@ -580,7 +753,9 @@ export async function getEmployeesForAdmin(
     branchName: branchNames.get(text(employee.branch_id)) ?? "ØºÙŠØ± Ù…Ø­Ø¯Ø¯",
     positionName: positionNames.get(text(employee.position_id)) ?? "ØºÙŠØ± Ù…Ø­Ø¯Ø¯",
     inviteStatus: text(employee.invite_status),
-    active: Boolean(employee.active)
+    active:
+      Boolean(employee.active) &&
+      text(employee.status ?? employee.employment_status, "active") === "active"
   }));
 }
 

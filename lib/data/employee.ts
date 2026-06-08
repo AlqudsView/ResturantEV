@@ -119,9 +119,10 @@ export async function getEmployeeEvaluationForClient(
 
   const { data: questions } = await supabase
     .from("employee_questions_safe")
-    .select("id, category_id, category_name, question_text_ar, answer_type, required, labels")
+    .select("id, category_id, category_name, question_text_ar, answer_type, required, labels, sort_order")
     .eq("assignment_id", evaluationId)
-    .order("category_name", { ascending: true });
+    .order("category_name", { ascending: true })
+    .order("sort_order", { ascending: true });
 
   return {
     id: String(safeEvaluation.id),

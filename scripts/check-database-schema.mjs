@@ -93,6 +93,7 @@ const requiredRelations = {
     "question_text_ar",
     "answer_type",
     "required",
+    "sort_order",
     "labels"
   ]
 };
