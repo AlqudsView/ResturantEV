@@ -161,3 +161,16 @@ table {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Print / export-to-PDF: hide chrome (sidebar, topbar, controls), keep the content. */
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    max-width: 100% !important;
+    padding: 0 !important;
+  }
+}

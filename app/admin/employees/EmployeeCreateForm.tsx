@@ -8,7 +8,6 @@ import { createEmployeeAction } from "@/lib/actions/employees";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { PasswordInput } from "@/components/ui/password-input";
 import type { EmployeeSetupOptions } from "@/lib/data/admin";
 
 export function EmployeeCreateForm({ options }: { options: EmployeeSetupOptions }) {
@@ -27,13 +26,13 @@ export function EmployeeCreateForm({ options }: { options: EmployeeSetupOptions 
         <Input id="email" name="email" type="email" required />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="password">كلمة مرور مؤقتة</Label>
-        <PasswordInput id="password" name="password" minLength={8} required />
-      </div>
-      <div className="space-y-2">
         <Label htmlFor="phone">الهاتف</Label>
         <Input id="phone" name="phone" />
       </div>
+      <p className="rounded-xl bg-blue-50 px-3 py-3 text-sm font-semibold leading-6 text-blue-900 lg:col-span-2">
+        لن يتم إنشاء أو تخزين كلمة مرور مؤقتة. سيصل للموظف رابط آمن ليختار
+        كلمة المرور بنفسه.
+      </p>
       <div className="space-y-2">
         <Label htmlFor="branchId">الفرع</Label>
         <select
@@ -73,6 +72,11 @@ export function EmployeeCreateForm({ options }: { options: EmployeeSetupOptions 
       {state.success ? (
         <div className="space-y-3 rounded-xl bg-emerald-50 px-3 py-3 text-sm font-semibold text-emerald-800 lg:col-span-2">
           <p>{state.success}</p>
+          {state.warning ? (
+            <p className="rounded-lg bg-amber-100 px-3 py-2 text-amber-900">
+              {state.warning}
+            </p>
+          ) : null}
           {state.employeeId ? (
             <div className="flex flex-wrap gap-2">
               <Link

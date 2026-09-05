@@ -1,18 +1,19 @@
 import "server-only";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { notFound } from "next/navigation";
 import { getOrganizationSettingsById, parseScaleLabels } from "@/lib/data/organization";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type {
   EmployeeEvaluationForClient,
   EmployeeHomeEvaluation,
+  EmployeeTetradOption,
   EvaluationAssignmentStatus,
   EvaluatorType,
   Profile
 } from "@/types/app";
 
-async function getEmployeeId(profile: Profile) {
-  const supabase = await createSupabaseServerClient();
+async function getEmployeeId(profile: Profile, supabase: SupabaseClient) {
   const { data } = await supabase
     .from("employees")
     .select("id")
@@ -33,27 +34,19 @@ function evaluatorType(value: unknown): EvaluatorType {
   return type === "manager" || type === "admin" ? type : "self";
 }
 
-function canShowInEmployeeHistory(
-  rowStatus: EvaluationAssignmentStatus,
-  showScoreToEmployee: boolean
-) {
-  if (rowStatus === "pending" || rowStatus === "in_progress" || rowStatus === "assigned") {
-    return true;
-  }
-
-  return showScoreToEmployee;
+function canShowInEmployeeHistory(rowStatus: EvaluationAssignmentStatus) {
+  // Always show every non-cancelled assignment — completed ones must remain visible
+  // so the dashboard counters survive after submission. Score visibility is
+  // controlled separately by canViewScore (set by the view) and the UI render.
+  return rowStatus !== "cancelled";
 }
 
 export async function getEmployeeHomeData(
   profile: Profile
 ): Promise<EmployeeHomeEvaluation[]> {
-  const employeeId = await getEmployeeId(profile);
-  if (!employeeId) return [];
-
   const supabase = await createSupabaseServerClient();
-  const settings = profile.organization_id
-    ? await getOrganizationSettingsById(profile.organization_id)
-    : null;
+  const employeeId = await getEmployeeId(profile, supabase);
+  if (!employeeId) return [];
 
   const { data } = await supabase
     .from("employee_evaluation_assignments_safe")
@@ -64,7 +57,7 @@ export async function getEmployeeHomeData(
     .order("assigned_at", { ascending: false });
 
   return ((data ?? []) as Array<Record<string, unknown>>)
-    .filter((row) => canShowInEmployeeHistory(status(row.status), settings?.showScoreToEmployee ?? false))
+    .filter((row) => canShowInEmployeeHistory(status(row.status)))
     .map((row) => ({
       id: String(row.id),
       title: String(row.title ?? "تقييم"),
@@ -88,13 +81,14 @@ export async function getEmployeeEvaluationForClient(
   profile: Profile,
   evaluationId: string
 ): Promise<EmployeeEvaluationForClient> {
-  const employeeId = await getEmployeeId(profile);
-  if (!employeeId) notFound();
-
   const supabase = await createSupabaseServerClient();
-  const settings = profile.organization_id
-    ? await getOrganizationSettingsById(profile.organization_id)
-    : null;
+  const [employeeId, settings] = await Promise.all([
+    getEmployeeId(profile, supabase),
+    profile.organization_id
+      ? getOrganizationSettingsById(profile.organization_id)
+      : Promise.resolve(null)
+  ]);
+  if (!employeeId) notFound();
 
   const { data: evaluation } = await supabase
     .from("employee_evaluation_assignments_safe")
@@ -117,12 +111,27 @@ export async function getEmployeeEvaluationForClient(
     evaluationStatus = "in_progress";
   }
 
-  const { data: questions } = await supabase
-    .from("employee_questions_safe")
-    .select("id, category_id, category_name, question_text_ar, answer_type, required, labels, sort_order")
-    .eq("assignment_id", evaluationId)
-    .order("category_name", { ascending: true })
-    .order("sort_order", { ascending: true });
+  const [{ data: questions }, { data: tetradOptions }] = await Promise.all([
+    supabase
+      .from("employee_questions_safe")
+      .select("id, category_id, category_name, question_text_ar, answer_type, required, labels, sort_order")
+      .eq("assignment_id", evaluationId)
+      .order("category_name", { ascending: true })
+      .order("sort_order", { ascending: true }),
+    supabase
+      .from("employee_question_options_safe")
+      .select("id, question_id, option_text_ar, sort_order")
+      .eq("assignment_id", evaluationId)
+      .order("sort_order", { ascending: true })
+  ]);
+
+  const optionsByQuestion = new Map<string, EmployeeTetradOption[]>();
+  for (const row of (tetradOptions ?? []) as Array<Record<string, unknown>>) {
+    const questionId = String(row.question_id);
+    const list = optionsByQuestion.get(questionId) ?? [];
+    list.push({ id: String(row.id), text: String(row.option_text_ar) });
+    optionsByQuestion.set(questionId, list);
+  }
 
   return {
     id: String(safeEvaluation.id),
@@ -140,15 +149,51 @@ export async function getEmployeeEvaluationForClient(
     canViewScore: Boolean(safeEvaluation.can_view_score),
     allowEmployeeComments: settings?.allowEmployeeComments ?? true,
     requireAllQuestions: settings?.requireAllQuestions ?? true,
-    questions: ((questions ?? []) as Array<Record<string, unknown>>).map((question) => ({
-      id: String(question.id),
-      categoryId: String(question.category_id),
-      categoryName: String(question.category_name),
-      questionText: String(question.question_text_ar),
-      answerType:
-        String(question.answer_type ?? "rating_1_5") === "text" ? "text" : "rating_1_5",
-      required: Boolean(question.required ?? true),
-      answerScale: parseScaleLabels(question.labels)
-    }))
+    questions: ((questions ?? []) as Array<Record<string, unknown>>).map((question) => {
+      const rawType = String(question.answer_type ?? "rating_1_5");
+      const answerType =
+        rawType === "disc_tetrad" ? "disc_tetrad" : rawType === "text" ? "text" : "rating_1_5";
+      return {
+        id: String(question.id),
+        categoryId: String(question.category_id),
+        categoryName: String(question.category_name),
+        questionText: String(question.question_text_ar),
+        answerType,
+        required: Boolean(question.required ?? true),
+        answerScale: parseScaleLabels(question.labels),
+        options: optionsByQuestion.get(String(question.id)) ?? []
+      };
+    })
+  };
+}
+
+export type EmployeeCoachingProfile = {
+  primaryType: string;
+  secondaryType: string;
+  reliable: boolean;
+  idealPrimary: string | null;
+  idealSecondary: string | null;
+};
+
+// Option-3 hybrid: the employee sees their blend + reliability (no numbers). RLS on
+// coaching_profile_safe restricts the row to the signed-in employee's own assignment.
+export async function getEmployeeCoachingProfile(
+  assignmentId: string
+): Promise<EmployeeCoachingProfile | null> {
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase
+    .from("coaching_profile_safe")
+    .select("primary_type, secondary_type, reliable, ideal_primary, ideal_secondary")
+    .eq("assignment_id", assignmentId)
+    .maybeSingle();
+
+  if (!data) return null;
+  const row = data as Record<string, unknown>;
+  return {
+    primaryType: String(row.primary_type ?? ""),
+    secondaryType: String(row.secondary_type ?? ""),
+    reliable: Boolean(row.reliable),
+    idealPrimary: (row.ideal_primary as string | null) ?? null,
+    idealSecondary: (row.ideal_secondary as string | null) ?? null
   };
 }

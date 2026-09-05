@@ -1,7 +1,11 @@
 import { ConfirmActionButton } from "@/components/admin/ConfirmActionButton";
+import { PermanentDeleteButton } from "@/components/admin/PermanentDeleteButton";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { deleteBranchAction } from "@/lib/actions/admin-crud";
+import {
+  deactivateBranchAction,
+  permanentlyDeleteBranchAction
+} from "@/lib/actions/admin-crud";
 import { requireAdminProfile } from "@/lib/auth/session";
 import { getBranchesForAdmin } from "@/lib/data/admin";
 import { BranchForm } from "./BranchForm";
@@ -9,6 +13,9 @@ import { BranchForm } from "./BranchForm";
 export default async function BranchesPage() {
   const profile = await requireAdminProfile();
   const branches = await getBranchesForAdmin(profile);
+  const canPermanentlyDelete = ["platform_owner", "org_owner", "admin"].includes(
+    profile.role
+  );
 
   return (
     <div className="space-y-6">
@@ -56,11 +63,25 @@ export default async function BranchesPage() {
                     {branch.phone ? ` - ${branch.phone}` : ""}
                   </p>
                 </div>
-                <ConfirmActionButton
-                  id={branch.id}
-                  action={deleteBranchAction}
-                  message="هل تريد تعطيل أو حذف هذا الفرع؟"
-                />
+                <div className="flex flex-wrap items-start gap-2">
+                  {branch.active ? (
+                    <ConfirmActionButton
+                      id={branch.id}
+                      action={deactivateBranchAction}
+                      message="هل تريد تعطيل هذا الفرع؟ ستبقى بياناته وسجلاته محفوظة."
+                      label="تعطيل"
+                      icon="power"
+                    />
+                  ) : null}
+                  {canPermanentlyDelete ? (
+                    <PermanentDeleteButton
+                      id={branch.id}
+                      action={permanentlyDeleteBranchAction}
+                      confirmationValue={branch.nameAr}
+                      description="سيتم حذف الفرع من قاعدة البيانات. إذا كان مرتبطا بموظفين أو تقييمات فسيتم منع الحذف."
+                    />
+                  ) : null}
+                </div>
               </div>
               <details className="mt-4">
                 <summary className="cursor-pointer text-sm font-bold text-[var(--primary)]">

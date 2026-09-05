@@ -39,7 +39,7 @@ export function LoginForm() {
       {state.error ? (
         <p className="text-sm font-semibold text-[var(--danger)]">{state.error}</p>
       ) : null}
-      <Button className="w-full" disabled={pending}>
+      <Button type="submit" className="w-full" disabled={pending}>
         <LogIn className="h-4 w-4" />
         {pending ? "جار الدخول..." : "دخول"}
       </Button>

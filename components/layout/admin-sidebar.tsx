@@ -3,15 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  BarChart3,
   BookOpenCheck,
+  Brain,
   Building2,
-  ClipboardCheck,
   ClipboardList,
-  FileText,
   Gauge,
   Settings,
   Store,
+  Target,
   UsersRound
 } from "lucide-react";
 import type { Route } from "next";
@@ -26,9 +25,8 @@ export const adminLinks: Array<{ href: Route; label: string; icon: typeof Gauge 
   { href: "/admin/employees", label: "الموظفون", icon: UsersRound },
   { href: "/admin/references", label: "المراجع", icon: BookOpenCheck },
   { href: "/admin/questions", label: "بنك الأسئلة", icon: ClipboardList },
-  { href: "/admin/evaluation-cycles", label: "دورات التقييم", icon: BarChart3 },
-  { href: "/admin/reviews" as Route, label: "مراجعات المدير", icon: ClipboardCheck },
-  { href: "/admin/reports", label: "التقارير", icon: FileText },
+  { href: "/admin/profiles" as Route, label: "بروفايل DISC", icon: Brain },
+  { href: "/admin/fit-targets" as Route, label: "ملاءمة المناصب", icon: Target },
   { href: "/admin/settings", label: "الإعدادات", icon: Settings }
 ];
 

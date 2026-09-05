@@ -1,14 +1,17 @@
 import Link from "next/link";
 import { ArrowRight, ClipboardCheck, FileText } from "lucide-react";
 import { ConfirmActionButton } from "@/components/admin/ConfirmActionButton";
+import { PermanentDeleteButton } from "@/components/admin/PermanentDeleteButton";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireAdminProfile } from "@/lib/auth/session";
-import { getEmployeeProfileForAdmin } from "@/lib/data/admin";
+import { getEmployeeDiscHistory, getEmployeeProfileForAdmin } from "@/lib/data/admin";
+import { DISC_TYPES, blendLabel, discTypeInfo, isDiscType } from "@/lib/scoring/disc";
 import {
   activateEmployeeAction,
   deactivateEmployeeAction,
+  permanentlyDeleteEmployeeAction,
   updateEvaluationAssignmentStatusAction
 } from "@/lib/actions/employees";
 import { formatDate, formatPercent } from "@/lib/utils";
@@ -54,8 +57,16 @@ export default async function AdminEmployeeProfilePage({
 }) {
   const [{ employeeId }, query] = await Promise.all([params, searchParams]);
   const profile = await requireAdminProfile();
-  const employee = await getEmployeeProfileForAdmin(profile, employeeId);
+  const [employee, discHistory] = await Promise.all([
+    getEmployeeProfileForAdmin(profile, employeeId),
+    getEmployeeDiscHistory(profile, employeeId)
+  ]);
+  const firstDisc = discHistory[0];
+  const lastDisc = discHistory[discHistory.length - 1];
   const showAssignmentForm = query.assign === "1" && employee.active;
+  const canPermanentlyDelete = ["platform_owner", "org_owner", "admin"].includes(
+    profile.role
+  );
 
   return (
     <div className="space-y-6">
@@ -78,6 +89,14 @@ export default async function AdminEmployeeProfilePage({
             />
           ) : null}
           {employee.active ? (
+            <Link
+              href={`/admin/employees/${employee.id}/rate`}
+              className={buttonVariants({ variant: "secondary" })}
+            >
+              تقييم المدير (DISC)
+            </Link>
+          ) : null}
+          {employee.active ? (
             <ConfirmActionButton
               id={employee.id}
               action={deactivateEmployeeAction}
@@ -94,6 +113,14 @@ export default async function AdminEmployeeProfilePage({
               icon="power"
             />
           )}
+          {canPermanentlyDelete ? (
+            <PermanentDeleteButton
+              id={employee.id}
+              action={permanentlyDeleteEmployeeAction}
+              confirmationValue={employee.fullName}
+              description="سيتم حذف الموظف وحساب دخوله وجميع تقييماته وإجاباته ونتائجه نهائيا."
+            />
+          ) : null}
         </div>
       </div>
 
@@ -140,6 +167,52 @@ export default async function AdminEmployeeProfilePage({
           </CardContent>
         </Card>
       </div>
+
+      {discHistory.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>تطوّر الشخصية (DISC)</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {discHistory.length >= 2 &&
+            isDiscType(firstDisc.primaryType) &&
+            isDiscType(firstDisc.secondaryType) &&
+            isDiscType(lastDisc.primaryType) &&
+            isDiscType(lastDisc.secondaryType) ? (
+              <p className="rounded-xl bg-[var(--primary-soft)]/40 px-3 py-2 text-sm font-bold">
+                التطوّر: من {blendLabel(firstDisc.primaryType, firstDisc.secondaryType)} →{" "}
+                {blendLabel(lastDisc.primaryType, lastDisc.secondaryType)}
+              </p>
+            ) : null}
+            {discHistory.map((entry, index) => (
+              <div
+                key={entry.assignmentId}
+                className="rounded-2xl border border-[var(--border)] bg-white p-3"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone="muted">#{index + 1}</Badge>
+                  <span className="text-sm font-bold text-[var(--muted-foreground)]">
+                    {entry.submittedAt ? formatDate(entry.submittedAt) : "-"}
+                  </span>
+                  {isDiscType(entry.primaryType) && isDiscType(entry.secondaryType) ? (
+                    <Badge tone="default">
+                      {blendLabel(entry.primaryType, entry.secondaryType)}
+                    </Badge>
+                  ) : null}
+                  {!entry.reliable ? <Badge tone="warning">بحاجة تأكيد</Badge> : null}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-[var(--muted-foreground)]">
+                  {DISC_TYPES.map((type) => (
+                    <span key={type}>
+                      {discTypeInfo[type].labelAr}: {Math.round(entry.scores[type])}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader>

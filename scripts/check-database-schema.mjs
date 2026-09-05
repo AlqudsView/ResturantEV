@@ -103,6 +103,15 @@ const requiredRpcs = [
   "refresh_team_report"
 ];
 const problems = [];
+const employeeColumns = schema.definitions?.employees?.properties ?? {};
+
+for (const forbiddenColumn of ["temporary_password", "invite_token"]) {
+  if (forbiddenColumn in employeeColumns) {
+    problems.push(
+      `employees still exposes forbidden secret column: ${forbiddenColumn}`
+    );
+  }
+}
 
 for (const [relation, columns] of Object.entries(requiredRelations)) {
   const exposedColumns = schema.definitions?.[relation]?.properties ?? {};
@@ -138,7 +147,7 @@ for (const check of accessChecks) {
 
 if (problems.length > 0) {
   console.error(
-    `Database schema is outdated or inaccessible. Apply migrations 005-007:\n- ${problems.join("\n- ")}`
+    `Database schema is outdated or inaccessible. Apply migrations through 012:\n- ${problems.join("\n- ")}`
   );
   process.exit(1);
 }

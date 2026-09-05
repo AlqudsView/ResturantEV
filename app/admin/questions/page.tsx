@@ -104,6 +104,18 @@ export default async function QuestionsPage({
                     <Badge tone="muted">{question.referenceTitle}</Badge>
                   </div>
                   <h3 className="text-base font-black leading-7">{question.questionText}</h3>
+                  {question.options.length > 0 ? (
+                    <ul className="mt-1 grid gap-1.5 sm:grid-cols-2">
+                      {question.options.map((option, index) => (
+                        <li
+                          key={index}
+                          className="rounded-xl bg-[var(--muted)] px-3 py-2 text-sm font-semibold text-[var(--foreground)]"
+                        >
+                          {option}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
                   <p className="text-sm text-[var(--muted-foreground)]">
                     {question.categoryName} - الوزن {question.weight} - ترتيب {question.sortOrder}
                   </p>

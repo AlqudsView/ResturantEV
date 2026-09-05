@@ -1,0 +1,6 @@
+.env.local
+.env*.local
+.next-dev*.log
+.next-dev*.run.log
+test-login.mjs
+PERFORMANCE_DEBUG_REPORT.md

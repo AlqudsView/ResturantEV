@@ -8,13 +8,18 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "test": "node --test \"lib/**/*.test.ts\"",
     "check:db": "node scripts/check-database-schema.mjs",
-    "seed:restaurant-questions": "node scripts/seed-restaurant-questions.mjs"
+    "check:question-bank": "node scripts/import-question-bank.mjs --dry-run",
+    "seed:restaurant-questions": "node scripts/import-question-bank.mjs",
+    "check:disc": "node scripts/import-disc-bank.mjs --dry-run",
+    "seed:disc": "node scripts/import-disc-bank.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.10.3",
     "@supabase/supabase-js": "^2.106.2",
     "@tailwindcss/postcss": "4.3.0",
+    "@vercel/speed-insights": "^2.0.0",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "lucide-react": "1.17.0",
@@ -34,6 +39,7 @@
     "@types/react-dom": "^19.2.3",
     "eslint": "9.39.4",
     "eslint-config-next": "16.2.6",
+    "playwright-core": "^1.60.0",
     "typescript": "6.0.3"
   },
   "overrides": {

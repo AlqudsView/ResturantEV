@@ -45,14 +45,21 @@ export type EmployeeHomeEvaluation = {
   canViewScore: boolean;
 };
 
+export type EmployeeTetradOption = {
+  id: string;
+  text: string;
+};
+
 export type EmployeeQuestionForClient = {
   id: string;
   categoryId: string;
   categoryName: string;
   questionText: string;
-  answerType: "rating_1_5" | "yes_no" | "text";
+  answerType: "rating_1_5" | "yes_no" | "text" | "disc_tetrad";
   required: boolean;
   answerScale: AnswerScaleOption[];
+  // Populated only for disc_tetrad questions (the 4 statements to rank most/least).
+  options: EmployeeTetradOption[];
 };
 
 export type EmployeeEvaluationForClient = {

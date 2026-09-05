@@ -2,12 +2,14 @@ import Link from "next/link";
 import type { Route } from "next";
 import { ClipboardPlus, Eye } from "lucide-react";
 import { ConfirmActionButton } from "@/components/admin/ConfirmActionButton";
+import { PermanentDeleteButton } from "@/components/admin/PermanentDeleteButton";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   activateEmployeeAction,
-  deactivateEmployeeAction
+  deactivateEmployeeAction,
+  permanentlyDeleteEmployeeAction
 } from "@/lib/actions/employees";
 import { requireAdminProfile } from "@/lib/auth/session";
 import {
@@ -16,8 +18,16 @@ import {
 } from "@/lib/data/admin";
 import { EmployeeCreateForm } from "./EmployeeCreateForm";
 
-export default async function EmployeesPage() {
+export default async function EmployeesPage({
+  searchParams
+}: {
+  searchParams: Promise<{ deleted?: string; authCleanup?: string }>;
+}) {
+  const query = await searchParams;
   const profile = await requireAdminProfile();
+  const canPermanentlyDelete = ["platform_owner", "org_owner", "admin"].includes(
+    profile.role
+  );
   const [options, employees] = await Promise.all([
     getEmployeeSetupOptions(profile),
     getEmployeesForAdmin(profile)
@@ -44,6 +54,15 @@ export default async function EmployeesPage() {
           أنشئ حساب الموظف واربطه بفرع ومنصب. تعيين التقييم يتم كإجراء منفصل من ملف الموظف.
         </p>
       </div>
+
+      {query.deleted === "1" ? (
+        <p className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-900">
+          تم حذف الموظف وبيانات تقييمه نهائيا.
+          {query.authCleanup === "failed"
+            ? " تعذر حذف مستخدم المصادقة آليا، لكن تم إلغاء ملفه وصلاحياته داخل النظام."
+            : ""}
+        </p>
+      ) : null}
 
       <Card>
         <CardHeader>
@@ -142,6 +161,14 @@ export default async function EmployeesPage() {
                           icon="power"
                         />
                       )}
+                      {canPermanentlyDelete ? (
+                        <PermanentDeleteButton
+                          id={employee.id}
+                          action={permanentlyDeleteEmployeeAction}
+                          confirmationValue={employee.fullName}
+                          description="سيتم حذف الموظف وحساب دخوله وجميع تعيينات التقييم والإجابات والنتائج المرتبطة به."
+                        />
+                      ) : null}
                     </div>
                   </td>
                 </tr>

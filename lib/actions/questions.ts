@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdminProfile } from "@/lib/auth/session";
+import { withServerActionTiming } from "@/lib/observability/server-timing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createQuestionSchema } from "@/lib/validation/question";
 
-export async function createQuestionAction(formData: FormData) {
+async function createQuestionActionImpl(formData: FormData) {
   const profile = await requireAdminProfile();
   const parsed = createQuestionSchema.parse({
     position_id: formData.get("position_id"),
@@ -18,10 +19,8 @@ export async function createQuestionAction(formData: FormData) {
     reference_note: formData.get("reference_note"),
     question_type: formData.get("question_type") || "scale",
     is_reverse_question: formData.get("is_reverse_question") === "on",
-    requires_example_on_high_score:
-      formData.get("requires_example_on_high_score") === "on",
-    requires_note_on_low_score:
-      formData.get("requires_note_on_low_score") === "on",
+    requires_example_on_high_score: false,
+    requires_note_on_low_score: false,
     risk_flag_threshold: formData.get("risk_flag_threshold") || null,
     evaluation_purpose: formData.get("evaluation_purpose"),
     risk_signal_low: formData.get("risk_signal_low"),
@@ -42,4 +41,10 @@ export async function createQuestionAction(formData: FormData) {
   }
 
   revalidatePath("/admin/questions");
+}
+
+export async function createQuestionAction(formData: FormData) {
+  return withServerActionTiming("createQuestionAction", () =>
+    createQuestionActionImpl(formData)
+  );
 }

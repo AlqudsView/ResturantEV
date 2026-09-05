@@ -42,8 +42,10 @@ export function riskLevelFromPercentage(percentage: number) {
 }
 
 export function hasOverconfidence(answers: ScoringAnswer[]) {
-  if (answers.length === 0) return false;
-  const perfect = answers.filter((answer) => answer.score === 5);
-  const missingExamples = perfect.filter((answer) => !answer.exampleText);
-  return perfect.length / answers.length > 0.85 && missingExamples.length > 0;
+  if (answers.length < 3) return false;
+  const mean = answers.reduce((sum, a) => sum + a.score, 0) / answers.length;
+  const maxRateCount = answers.filter((a) => a.score === 5).length;
+  const maxRate = maxRateCount / answers.length;
+  // Overconfidence: average ≥ 4.5 AND ≥ 60% of answers are rated 5/5
+  return mean >= 4.5 && maxRate >= 0.6;
 }

@@ -1,9 +1,10 @@
 "use server";
 
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { sendPasswordSetupEmail } from "@/lib/auth/password-setup";
 import { ensureProfileForUser } from "@/lib/auth/profile-setup";
+import { withServerActionTiming } from "@/lib/observability/server-timing";
 import { roleHome } from "@/lib/permissions/roles";
 import { hasSupabaseConfig } from "@/lib/supabase/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -23,11 +24,6 @@ export type ForgotPasswordState = {
   success?: string;
 };
 
-export type ResetPasswordState = {
-  error?: string;
-  success?: string;
-};
-
 const signupSchema = z.object({
   fullName: z.string().trim().min(2, "اكتب اسمك الكامل."),
   companyName: z.string().trim().min(2, "اكتب اسم المطعم أو الشركة."),
@@ -39,29 +35,10 @@ const forgotPasswordSchema = z.object({
   email: z.email("أدخل بريد إلكتروني صحيح.")
 });
 
-const resetPasswordSchema = z
-  .object({
-    password: z.string().min(8, "كلمة المرور يجب أن تكون 8 أحرف على الأقل."),
-    confirmPassword: z.string().min(8, "أكد كلمة المرور الجديدة.")
-  })
-  .refine((value) => value.password === value.confirmPassword, {
-    message: "كلمتا المرور غير متطابقتين.",
-    path: ["confirmPassword"]
-  });
-
 const missingSupabaseError =
   "أضف إعدادات Supabase الحقيقية في ملف البيئة أولا.";
 
-async function appUrl() {
-  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (configured) return configured.replace(/\/$/, "");
-
-  const headerStore = await headers();
-  const origin = headerStore.get("origin");
-  return origin?.replace(/\/$/, "") ?? "http://localhost:3000";
-}
-
-export async function loginAction(
+async function loginActionImpl(
   _previousState: LoginState,
   formData: FormData
 ): Promise<LoginState> {
@@ -111,7 +88,7 @@ export async function loginAction(
   redirect(roleHome((profile as { role?: UserRole } | null)?.role));
 }
 
-export async function signupAction(
+async function signupActionImpl(
   _previousState: SignupState,
   formData: FormData
 ): Promise<SignupState> {
@@ -169,7 +146,7 @@ export async function signupAction(
   redirect("/admin/dashboard");
 }
 
-export async function forgotPasswordAction(
+async function forgotPasswordActionImpl(
   _previousState: ForgotPasswordState,
   formData: FormData
 ): Promise<ForgotPasswordState> {
@@ -185,10 +162,7 @@ export async function forgotPasswordAction(
     return { error: missingSupabaseError };
   }
 
-  const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
-    redirectTo: `${await appUrl()}/reset-password`
-  });
+  const { error } = await sendPasswordSetupEmail(parsed.data.email);
 
   if (error) {
     return { error: error.message };
@@ -200,40 +174,39 @@ export async function forgotPasswordAction(
   };
 }
 
-export async function resetPasswordAction(
-  _previousState: ResetPasswordState,
-  formData: FormData
-): Promise<ResetPasswordState> {
-  const parsed = resetPasswordSchema.safeParse({
-    password: formData.get("password"),
-    confirmPassword: formData.get("confirmPassword")
-  });
-
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "تحقق من كلمة المرور." };
-  }
-
-  if (!hasSupabaseConfig()) {
-    return { error: missingSupabaseError };
-  }
-
-  const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.updateUser({
-    password: parsed.data.password
-  });
-
-  if (error) {
-    return {
-      error:
-        "رابط إعادة التعيين غير صالح أو انتهت مدته. اطلب رابطا جديدا من صفحة نسيت كلمة المرور."
-    };
-  }
-
-  return { success: "تم تحديث كلمة المرور. يمكنك الآن تسجيل الدخول بكلمتك الجديدة." };
-}
-
-export async function logoutAction() {
+async function logoutActionImpl() {
   const supabase = await createSupabaseServerClient();
   await supabase.auth.signOut();
   redirect("/login");
+}
+
+export async function loginAction(
+  previousState: LoginState,
+  formData: FormData
+): Promise<LoginState> {
+  return withServerActionTiming("loginAction", () =>
+    loginActionImpl(previousState, formData)
+  );
+}
+
+export async function signupAction(
+  previousState: SignupState,
+  formData: FormData
+): Promise<SignupState> {
+  return withServerActionTiming("signupAction", () =>
+    signupActionImpl(previousState, formData)
+  );
+}
+
+export async function forgotPasswordAction(
+  previousState: ForgotPasswordState,
+  formData: FormData
+): Promise<ForgotPasswordState> {
+  return withServerActionTiming("forgotPasswordAction", () =>
+    forgotPasswordActionImpl(previousState, formData)
+  );
+}
+
+export async function logoutAction() {
+  return withServerActionTiming("logoutAction", logoutActionImpl);
 }

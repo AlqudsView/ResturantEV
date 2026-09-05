@@ -44,8 +44,32 @@ db/migrations/006_owner_employee_creation_policies.sql
 db/migrations/007_repeatable_evaluation_assignments.sql
 db/migrations/008_jordanian_arabic_assessments.sql
 db/migrations/009_ghmas_baladi_branding.sql
+db/migrations/010_playful_employee_questions.sql
+db/migrations/011_optional_employee_notes_and_examples.sql
+db/migrations/012_secure_employee_password_setup.sql
+db/migrations/013_disc_personality_assessment.sql
 db/seed.sql
 ```
+
+### تقييم الشخصية DISC (تطوير وكوتشينج)
+
+بعد تطبيق `013`، يمكن تحويل أسئلة المناصب إلى تقييم شخصية DISC (٢٢ سؤال اختيار
+إجباري Most/Least + ٣ أسئلة تحقق صدق لكل منصب). المصدر `db/disc-bank.json` والمواصفة
+البشرية `db/disc-assessment-bank.md`.
+
+```bash
+npm run check:disc   # تحقق بدون كتابة
+npm run seed:disc    # يؤرشف أسئلة المنصب القديمة ويثبّت تقييم DISC
+```
+
+الموظف يشوف نمطه ونقاط قوته/تطويره بدون أرقام (`coaching_profile_safe`)، والإدارة تشوف
+البروفايل الكامل والملاءمة للمنصب (`/admin/disc-profiles`).
+
+Employee passwords are stored only by Supabase Auth. The admin employee form
+creates the account without a password and emails the employee a one-time setup
+link. Migration `012` clears and removes the legacy `temporary_password` and
+`invite_token` columns. Add the production `/reset-password` URL to the allowed
+Supabase Auth redirect URLs.
 
 `db/seed.sql` no longer inserts demo records. Default restaurant positions, references, settings, and starter questions are created through `seed_restaurant_defaults()` and are run automatically by `complete_owner_signup()` for new organizations.
 
@@ -55,8 +79,20 @@ Run the schema compatibility check after applying the migrations:
 npm run check:db
 ```
 
-To add or update the core restaurant roles with exactly 25 active,
-reference-backed Jordanian Arabic questions per position:
+The current question-bank source of truth is:
+
+```bash
+db/question-bank.json
+```
+
+Validate the bank and preview the database changes without writing:
+
+```bash
+npm run check:question-bank
+```
+
+To replace the active questions with exactly 25 reference-backed Jordanian
+Arabic questions for each position:
 
 ```bash
 npm run seed:restaurant-questions
@@ -64,6 +100,10 @@ npm run seed:restaurant-questions
 
 If the database has more than one organization, set
 `RESTAURANT_ORGANIZATION_ID` before running the command.
+
+The importer preserves existing position IDs, archives replaced questions so
+completed evaluation history remains readable, and can be run repeatedly
+without creating duplicate active questions.
 
 5. شغّل التطبيق:
 
@@ -130,11 +170,10 @@ npm run dev
 
 1. تتحقق أن التقييم يخص الموظف الحالي.
 2. تتحقق أن كل الأسئلة المعتمدة والمبنية على مراجع تمت الإجابة عنها.
-3. تتحقق من الملاحظات المطلوبة عند الدرجة المنخفضة.
-4. تتحقق من المثال المطلوب عند أعلى درجة.
-5. تحفظ الإجابات.
-6. تحسب النتيجة الموزونة.
-7. تحدد مستوى الخطر:
+3. تحفظ الملاحظات والأمثلة عند إضافتها، وتبقيها اختيارية في جميع الدرجات.
+4. تحفظ الإجابات.
+5. تحسب النتيجة الموزونة.
+6. تحدد مستوى الخطر:
    - 85-100: قوي
    - 70-84: جيد
    - 55-69: بحاجة تحسين

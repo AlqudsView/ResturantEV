@@ -1,7 +1,13 @@
 import "server-only";
 
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createTimedFetch } from "@/lib/observability/logger";
+import { getActiveTimingContext } from "@/lib/observability/server-timing";
 import { getSupabaseConfig } from "@/lib/supabase/env";
+
+const globalForSupabase = globalThis as typeof globalThis & {
+  supabaseAdminClient?: SupabaseClient;
+};
 
 export function hasSupabaseServiceRole() {
   return Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
@@ -16,10 +22,17 @@ export function createSupabaseAdminClient() {
 
   const { url } = getSupabaseConfig();
 
-  return createClient(url, serviceRoleKey, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false
-    }
-  });
+  if (!globalForSupabase.supabaseAdminClient) {
+    globalForSupabase.supabaseAdminClient = createClient(url, serviceRoleKey, {
+      global: {
+        fetch: createTimedFetch(getActiveTimingContext)
+      },
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false
+      }
+    });
+  }
+
+  return globalForSupabase.supabaseAdminClient;
 }

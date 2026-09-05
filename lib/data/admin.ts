@@ -2,11 +2,9 @@
 
 import { notFound } from "next/navigation";
 import { getOrganizationSettingsById } from "@/lib/data/organization";
-import {
-  calculateTeamCompatibility,
-  type TeamEvaluationScore
-} from "@/lib/scoring/team-compatibility";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { fitVerdict, isDiscType, type DiscType } from "@/lib/scoring/disc";
+import { scoreDisc, type TetradPick, type ValidityAnswer } from "@/lib/scoring/disc-score";
 import type { AdminEvaluationResult, AnswerScaleOption, Profile, TeamReport } from "@/types/app";
 
 export type EmployeeSetupOptions = {
@@ -110,6 +108,8 @@ export type QuestionAdminRow = {
   sortOrder: number;
   approvalStatus: string;
   version: number;
+  // For DISC tetrads: the 4 statements shown to the employee (empty for rating items).
+  options: string[];
 };
 
 export type QuestionFormOptions = {
@@ -235,172 +235,6 @@ function rounded(value: number) {
 
 const submittedAssignmentStatuses = new Set(["submitted", "reviewed", "closed"]);
 
-async function getTeamCompatibilityForDashboard(
-  profile: Profile
-) {
-  const supabase = await createSupabaseServerClient();
-  const organizationId = orgId(profile);
-
-  const { data: activeCycle } = await supabase
-    .from("evaluation_cycles")
-    .select("id, name, title")
-    .eq("organization_id", organizationId)
-    .eq("status", "active")
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  let cycle = activeCycle as Record<string, unknown> | null;
-
-  if (!cycle) {
-    const { data: latestCycle } = await supabase
-      .from("evaluation_cycles")
-      .select("id, name, title")
-      .eq("organization_id", organizationId)
-      .neq("status", "archived")
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    cycle = latestCycle as Record<string, unknown> | null;
-  }
-
-  if (!cycle) {
-    return calculateTeamCompatibility({
-      evaluations: [],
-      requiredCount: 0,
-      cycleLabel: null
-    });
-  }
-
-  const cycleId = text(cycle.id);
-  const cycleLabel = text(cycle.name ?? cycle.title, "دورة التقييم");
-  const { data: assignments } = await supabase
-    .from("evaluation_assignments")
-    .select(
-      "id, employee_id, branch_id, position_id, status, assigned_at, submitted_at"
-    )
-    .eq("organization_id", organizationId)
-    .eq("cycle_id", cycleId)
-    .neq("status", "cancelled")
-    .order("assigned_at", { ascending: false })
-    .limit(1000);
-
-  const assignmentRows = asRows(assignments);
-  const requiredEmployeeIds = new Set(
-    assignmentRows.map((assignment) => text(assignment.employee_id))
-  );
-  const completedAssignments = assignmentRows.filter((assignment) =>
-    submittedAssignmentStatuses.has(text(assignment.status))
-  );
-  const completedAssignmentIds = completedAssignments.map((assignment) =>
-    text(assignment.id)
-  );
-  const completedEmployeeIds = Array.from(
-    new Set(completedAssignments.map((assignment) => text(assignment.employee_id)))
-  );
-  const completedBranchIds = Array.from(
-    new Set(completedAssignments.map((assignment) => text(assignment.branch_id)))
-  );
-  const completedPositionIds = Array.from(
-    new Set(completedAssignments.map((assignment) => text(assignment.position_id)))
-  );
-
-  if (completedAssignmentIds.length === 0) {
-    return calculateTeamCompatibility({
-      evaluations: [],
-      requiredCount: requiredEmployeeIds.size,
-      cycleLabel
-    });
-  }
-
-  const [{ data: scores }, { data: employees }, { data: branches }, { data: positions }] =
-    await Promise.all([
-      supabase
-        .from("evaluation_scores")
-        .select("assignment_id, total_score, category_scores")
-        .eq("organization_id", organizationId)
-        .in("assignment_id", completedAssignmentIds),
-      supabase
-        .from("employees")
-        .select("id, full_name")
-        .eq("organization_id", organizationId)
-        .in("id", completedEmployeeIds),
-      supabase
-        .from("branches")
-        .select("id, name_ar")
-        .eq("organization_id", organizationId)
-        .in("id", completedBranchIds),
-      supabase
-        .from("positions")
-        .select("id, name_ar")
-        .eq("organization_id", organizationId)
-        .in("id", completedPositionIds)
-    ]);
-
-  const scoreByAssignment = new Map(
-    asRows(scores).map((score) => [
-      text(score.assignment_id),
-      {
-        totalScore: Number(score.total_score ?? 0),
-        categoryScores:
-          score.category_scores &&
-          typeof score.category_scores === "object" &&
-          !Array.isArray(score.category_scores)
-            ? (score.category_scores as Record<string, number>)
-            : {}
-      }
-    ])
-  );
-  const employeeNames = new Map(
-    asRows(employees).map((employee) => [
-      text(employee.id),
-      text(employee.full_name, "موظف")
-    ])
-  );
-  const branchNames = new Map(
-    asRows(branches).map((branch) => [
-      text(branch.id),
-      text(branch.name_ar, "غير محدد")
-    ])
-  );
-  const positionNames = new Map(
-    asRows(positions).map((position) => [
-      text(position.id),
-      text(position.name_ar, "غير محدد")
-    ])
-  );
-
-  const latestEvaluationByEmployee = new Map<string, TeamEvaluationScore>();
-
-  for (const assignment of completedAssignments) {
-    const employeeId = text(assignment.employee_id);
-    if (latestEvaluationByEmployee.has(employeeId)) continue;
-
-    const score = scoreByAssignment.get(text(assignment.id));
-    if (!score || !Number.isFinite(score.totalScore)) continue;
-
-    const branchId = text(assignment.branch_id);
-    const positionId = text(assignment.position_id);
-    latestEvaluationByEmployee.set(employeeId, {
-      employeeId,
-      employeeName: employeeNames.get(employeeId) ?? "موظف",
-      branchId,
-      branchName: branchNames.get(branchId) ?? "غير محدد",
-      positionId,
-      positionName: positionNames.get(positionId) ?? "غير محدد",
-      totalScore: score.totalScore,
-      categoryScores: score.categoryScores
-    });
-  }
-
-  return calculateTeamCompatibility({
-    evaluations: Array.from(latestEvaluationByEmployee.values()),
-    requiredCount: requiredEmployeeIds.size,
-    cycleLabel
-  });
-}
-
 function mapAverages<T extends { key: string; label: string; score: number }>(items: T[]) {
   const grouped = new Map<string, { label: string; scores: number[] }>();
 
@@ -420,18 +254,13 @@ function mapAverages<T extends { key: string; label: string; score: number }>(it
     .sort((a, b) => b.average - a.average);
 }
 
+// DISC team dashboard: type composition + role fit (development view, not a performance
+// score). Reuses getDiscProfiles (recomputed by the tested engine from raw most/least picks).
 export async function getAdminDashboard(profile: Profile) {
   const supabase = await createSupabaseServerClient();
   const organizationId = orgId(profile);
 
-  const [
-    { count: branches },
-    { count: employees },
-    { count: activeCycles },
-    { data: reports },
-    { data: latestSubmissions },
-    teamCompatibility
-  ] = await Promise.all([
+  const [{ count: branches }, { count: employees }, profiles] = await Promise.all([
     supabase
       .from("branches")
       .select("id", { count: "exact", head: true })
@@ -444,44 +273,41 @@ export async function getAdminDashboard(profile: Profile) {
       .eq("organization_id", organizationId)
       .eq("active", true)
       .eq("status", "active"),
-    supabase
-      .from("evaluation_cycles")
-      .select("id", { count: "exact", head: true })
-      .eq("organization_id", organizationId)
-      .eq("status", "active"),
-    supabase
-      .from("team_reports")
-      .select("completion_percentage, overall_score, submitted_count, required_count")
-      .eq("organization_id", organizationId)
-      .order("created_at", { ascending: false })
-      .limit(1),
-    supabase
-      .from("admin_evaluation_results")
-      .select("id, employee_name, position_name, branch_name, score_percentage, submitted_at")
-      .eq("organization_id", organizationId)
-      .order("submitted_at", { ascending: false })
-      .limit(5),
-    getTeamCompatibilityForDashboard(profile)
+    getDiscProfiles(profile)
   ]);
 
-  const currentReport = (reports?.[0] ?? {}) as Record<string, unknown>;
+  const typeCounts: Record<DiscType, number> = { D: 0, I: 0, S: 0, C: 0 };
+  const fitCounts = { high: 0, medium: 0, low: 0 };
+  let needsConfirmation = 0;
+
+  const withFit = profiles.map((row) => {
+    if (row.primaryType) typeCounts[row.primaryType] += 1;
+    if (!row.reliable) needsConfirmation += 1;
+    const fit =
+      row.primaryType && row.secondaryType
+        ? fitVerdict(row.primaryType, row.secondaryType, row.idealPrimary, row.idealSecondary)
+        : null;
+    if (fit) fitCounts[fit.level] += 1;
+    return { row, fit };
+  });
 
   return {
     branches: branches ?? 0,
     employees: employees ?? 0,
-    activeCycles: activeCycles ?? 0,
-    completionPercentage: Number(currentReport.completion_percentage ?? 0),
-    teamStrengthScore: Number(currentReport.overall_score ?? 0),
-    submittedCount: Number(currentReport.submitted_count ?? 0),
-    requiredCount: Number(currentReport.required_count ?? 0),
-    teamCompatibility,
-    latestSubmissions: asRows(latestSubmissions).map((row) => ({
-      id: text(row.id),
-      employeeName: text(row.employee_name),
-      positionName: text(row.position_name),
-      branchName: text(row.branch_name),
-      scorePercentage: Number(row.score_percentage ?? 0),
-      submittedAt: nullableText(row.submitted_at)
+    totalProfiles: profiles.length,
+    typeCounts,
+    fitCounts,
+    needsConfirmation,
+    latestProfiles: withFit.slice(0, 6).map(({ row, fit }) => ({
+      assignmentId: row.assignmentId,
+      employeeName: row.employeeName,
+      positionName: row.positionName,
+      branchName: row.branchName,
+      primaryType: row.primaryType,
+      secondaryType: row.secondaryType,
+      reliable: row.reliable,
+      fitLevel: fit ? fit.level : null,
+      fitLabel: fit ? fit.labelAr : null
     }))
   };
 }
@@ -553,7 +379,7 @@ export async function getReferencesForAdmin(profile: Profile): Promise<Reference
       titleAr: text(row.title_ar ?? row.title),
       titleEn: nullableText(row.title_en),
       description: nullableText(row.description),
-      category: text(row.category ?? row.type, "Ø¹Ø§Ù…"),
+      category: text(row.category ?? row.type, "عام"),
       defaultWeight: Number(row.default_weight ?? 1),
       appliesToPositionId,
       appliesToPositionName: appliesToPositionId
@@ -595,7 +421,7 @@ export async function getQuestionFormOptions(
     references: asRows(references).map((row) => ({
       id: text(row.id),
       title: text(row.title_ar ?? row.title),
-      category: text(row.category ?? row.type, "Ø¹Ø§Ù…"),
+      category: text(row.category ?? row.type, "عام"),
       appliesToPositionId: nullableText(row.applies_to_position_id)
     }))
   };
@@ -613,6 +439,7 @@ export async function getQuestionsForAdmin(
       "id, question_text_ar, question_text_en, position_id, category_id, reference_id, answer_type, weight, required, status, active, sort_order, approval_status, version"
     )
     .eq("organization_id", organizationId)
+    .eq("active", true)
     .order("position_id", { ascending: true })
     .order("sort_order", { ascending: true });
 
@@ -650,6 +477,23 @@ export async function getQuestionsForAdmin(
     ])
   );
 
+  // The 4 statements per DISC tetrad (so the admin sees real content, not just the prompt).
+  const questionIds = asRows(questions).map((row) => text(row.id));
+  const { data: optionRows } = questionIds.length
+    ? await supabase
+        .from("question_options")
+        .select("question_id, option_text_ar, sort_order")
+        .in("question_id", questionIds)
+        .order("sort_order", { ascending: true })
+    : { data: [] };
+  const optionsByQuestion = new Map<string, string[]>();
+  for (const option of asRows(optionRows)) {
+    const questionId = text(option.question_id);
+    const list = optionsByQuestion.get(questionId) ?? [];
+    list.push(text(option.option_text_ar));
+    optionsByQuestion.set(questionId, list);
+  }
+
   return asRows(questions).map((row) => {
     const reference = referenceData.get(text(row.reference_id));
     return {
@@ -657,11 +501,11 @@ export async function getQuestionsForAdmin(
       questionText: text(row.question_text_ar),
       questionTextEn: nullableText(row.question_text_en),
       positionId: text(row.position_id),
-      positionName: positionNames.get(text(row.position_id)) ?? "ØºÙŠØ± Ù…Ø­Ø¯Ø¯",
-      categoryName: categoryNames.get(text(row.category_id)) ?? "Ø¹Ø§Ù…",
+      positionName: positionNames.get(text(row.position_id)) ?? "غير محدد",
+      categoryName: categoryNames.get(text(row.category_id)) ?? "عام",
       referenceId: text(row.reference_id),
-      referenceTitle: reference?.title ?? "ØºÙŠØ± Ù…Ø­Ø¯Ø¯",
-      referenceType: reference?.type ?? "ØºÙŠØ± Ù…Ø­Ø¯Ø¯",
+      referenceTitle: reference?.title ?? "غير محدد",
+      referenceType: reference?.type ?? "غير محدد",
       answerType: text(row.answer_type, "rating_1_5"),
       weight: Number(row.weight ?? 1),
       required: Boolean(row.required ?? true),
@@ -669,7 +513,8 @@ export async function getQuestionsForAdmin(
       active: Boolean(row.active),
       sortOrder: Number(row.sort_order ?? 100),
       approvalStatus: text(row.approval_status),
-      version: Number(row.version ?? 1)
+      version: Number(row.version ?? 1),
+      options: optionsByQuestion.get(text(row.id)) ?? []
     };
   });
 }
@@ -750,8 +595,8 @@ export async function getEmployeesForAdmin(
     id: text(employee.id),
     fullName: text(employee.full_name),
     email: nullableText(employee.email),
-    branchName: branchNames.get(text(employee.branch_id)) ?? "ØºÙŠØ± Ù…Ø­Ø¯Ø¯",
-    positionName: positionNames.get(text(employee.position_id)) ?? "ØºÙŠØ± Ù…Ø­Ø¯Ø¯",
+    branchName: branchNames.get(text(employee.branch_id)) ?? "غير محدد",
+    positionName: positionNames.get(text(employee.position_id)) ?? "غير محدد",
     inviteStatus: text(employee.invite_status),
     active:
       Boolean(employee.active) &&
@@ -839,8 +684,8 @@ export async function getEmployeeProfileForAdmin(
       .eq("approval_status", "approved")
   ]);
 
-  const branchName = text((branch as Record<string, unknown> | null)?.name_ar, "ØºÙŠØ± Ù…Ø­Ø¯Ø¯");
-  const positionName = text((position as Record<string, unknown> | null)?.name_ar, "ØºÙŠØ± Ù…Ø­Ø¯Ø¯");
+  const branchName = text((branch as Record<string, unknown> | null)?.name_ar, "غير محدد");
+  const positionName = text((position as Record<string, unknown> | null)?.name_ar, "غير محدد");
   const cycleNames = new Map(
     asRows(cycles).map((cycle) => [text(cycle.id), text(cycle.name ?? cycle.title)])
   );
@@ -866,7 +711,7 @@ export async function getEmployeeProfileForAdmin(
       title:
         (templateId ? templateNames.get(templateId) : null) ??
         (cycleId ? cycleNames.get(cycleId) : null) ??
-        `ØªÙ‚ÙŠÙŠÙ… Ø±Ù‚Ù… ${attempt}`,
+        `تقييم رقم ${attempt}`,
       evaluatorType: text(assignment.evaluator_type, "self"),
       status: text(assignment.status, "pending"),
       assignedAt: nullableText(assignment.assigned_at),
@@ -1027,7 +872,8 @@ export async function getReportsFoundation(profile: Profile): Promise<ReportsFou
     { data: employees },
     { data: branches },
     { data: positions },
-    { data: answers }
+    { data: answers },
+    { data: discQuestions }
   ] = await Promise.all([
     supabase
       .from("evaluation_assignments")
@@ -1054,7 +900,15 @@ export async function getReportsFoundation(profile: Profile): Promise<ReportsFou
       .from("admin_evaluation_answers")
       .select("assignment_id, evaluation_id, score, category_name, reference_title")
       .eq("organization_id", organizationId)
-      .limit(3000)
+      .limit(3000),
+    // Positions running the DISC personality assessment — excluded from the
+    // rating-oriented performance report (DISC has no team-performance score).
+    supabase
+      .from("questions")
+      .select("position_id")
+      .eq("organization_id", organizationId)
+      .eq("answer_type", "disc_tetrad")
+      .eq("active", true)
   ]);
 
   const employeeNames = new Map(
@@ -1075,15 +929,23 @@ export async function getReportsFoundation(profile: Profile): Promise<ReportsFou
     ])
   );
 
+  const discPositions = new Set(
+    asRows(discQuestions).map((question) => text(question.position_id))
+  );
+
   const submitted = asRows(assignments)
-    .filter((assignment) => submittedAssignmentStatuses.has(text(assignment.status)))
+    .filter(
+      (assignment) =>
+        submittedAssignmentStatuses.has(text(assignment.status)) &&
+        !discPositions.has(text(assignment.position_id))
+    )
     .map((assignment) => ({
       id: text(assignment.id),
-      employeeName: employeeNames.get(text(assignment.employee_id)) ?? "ØºÙŠØ± Ù…Ø­Ø¯Ø¯",
+      employeeName: employeeNames.get(text(assignment.employee_id)) ?? "غير محدد",
       branchId: text(assignment.branch_id),
-      branchName: branchNames.get(text(assignment.branch_id)) ?? "ØºÙŠØ± Ù…Ø­Ø¯Ø¯",
+      branchName: branchNames.get(text(assignment.branch_id)) ?? "غير محدد",
       positionId: text(assignment.position_id),
-      positionName: positionNames.get(text(assignment.position_id)) ?? "ØºÙŠØ± Ù…Ø­Ø¯Ø¯",
+      positionName: positionNames.get(text(assignment.position_id)) ?? "غير محدد",
       score: scoreByAssignmentForReports.get(text(assignment.id)) ?? 0
     }));
 
@@ -1091,8 +953,8 @@ export async function getReportsFoundation(profile: Profile): Promise<ReportsFou
   const answerRows = asRows(answers).map((answer) => ({
     evaluationId: text(answer.assignment_id ?? answer.evaluation_id),
     score: Number(answer.score ?? 0),
-    categoryName: text(answer.category_name, "Ø¹Ø§Ù…"),
-    referenceTitle: text(answer.reference_title, "ØºÙŠØ± Ù…Ø­Ø¯Ø¯")
+    categoryName: text(answer.category_name, "عام"),
+    referenceTitle: text(answer.reference_title, "غير محدد")
   }));
 
   const categoryScores = mapAverages(
@@ -1112,11 +974,15 @@ export async function getReportsFoundation(profile: Profile): Promise<ReportsFou
   ).map(({ name, average, count }) => ({ name, average, count }));
 
   const missing = asRows(assignments)
-    .filter((assignment) => !submittedAssignmentStatuses.has(text(assignment.status)))
+    .filter(
+      (assignment) =>
+        !submittedAssignmentStatuses.has(text(assignment.status)) &&
+        !discPositions.has(text(assignment.position_id))
+    )
     .map((assignment) => ({
-      name: employeeNames.get(text(assignment.employee_id)) ?? "ØºÙŠØ± Ù…Ø­Ø¯Ø¯",
-      branch: branchNames.get(text(assignment.branch_id)) ?? "ØºÙŠØ± Ù…Ø­Ø¯Ø¯",
-      position: positionNames.get(text(assignment.position_id)) ?? "ØºÙŠØ± Ù…Ø­Ø¯Ø¯",
+      name: employeeNames.get(text(assignment.employee_id)) ?? "غير محدد",
+      branch: branchNames.get(text(assignment.branch_id)) ?? "غير محدد",
+      position: positionNames.get(text(assignment.position_id)) ?? "غير محدد",
       status: assignmentStatusLabel(assignment.status)
     }));
 
@@ -1183,21 +1049,22 @@ export async function getAdminEvaluationResult(
   if (!result) notFound();
   const row = result as Record<string, unknown>;
 
-  await supabase.from("audit_logs").insert({
-    organization_id: orgId(profile),
-    actor_profile_id: profile.id,
-    action: "view_employee_result",
-    entity_type: "evaluation",
-    entity_id: evaluationId,
-    metadata: { source: "admin_evaluation_result_page" }
-  });
-
-  const { data: answers } = await supabase
-    .from("admin_evaluation_answers")
-    .select("*")
-    .eq("evaluation_id", evaluationId)
-    .eq("organization_id", orgId(profile))
-    .order("category_name", { ascending: true });
+  const [, { data: answers }] = await Promise.all([
+    supabase.from("audit_logs").insert({
+      organization_id: orgId(profile),
+      actor_profile_id: profile.id,
+      action: "view_employee_result",
+      entity_type: "evaluation",
+      entity_id: evaluationId,
+      metadata: { source: "admin_evaluation_result_page" }
+    }),
+    supabase
+      .from("admin_evaluation_answers")
+      .select("*")
+      .eq("evaluation_id", evaluationId)
+      .eq("organization_id", orgId(profile))
+      .order("category_name", { ascending: true })
+  ]);
 
   return {
     id: text(row.id),
@@ -1225,6 +1092,334 @@ export async function getAdminEvaluationResult(
       referenceType: text(answer.reference_type),
       riskSignalLow: text(answer.risk_signal_low),
       adminRecommendationLogic: text(answer.admin_recommendation_logic)
+    }))
+  };
+}
+
+export type DiscProfileRow = {
+  assignmentId: string;
+  employeeName: string;
+  branchName: string;
+  positionName: string;
+  scores: { D: number; I: number; S: number; C: number };
+  primaryType: DiscType | null;
+  secondaryType: DiscType | null;
+  reliable: boolean;
+  idealPrimary: DiscType | null;
+  idealSecondary: DiscType | null;
+  watchType: DiscType | null;
+  submittedAt: string | null;
+  // Multi-rater: the manager's read on the same employee (empty if not yet rated).
+  hasManager: boolean;
+  managerScores: { D: number; I: number; S: number; C: number };
+  managerPrimary: DiscType | null;
+  managerSecondary: DiscType | null;
+  agreement: "match" | "partial" | "diverge" | null;
+};
+
+// Profiles recomputed by the tested engine (lib/scoring/disc-score) from raw most/least
+// picks. Self (respondent_type='self') and manager ('manager') are scored separately and
+// compared. Embedded query pulls each response's option DISC types + validity role inline.
+export async function getDiscProfiles(profile: Profile): Promise<DiscProfileRow[]> {
+  const supabase = await createSupabaseServerClient();
+  const organizationId = orgId(profile);
+  const toType = (value: unknown): DiscType | null => (isDiscType(value) ? value : null);
+
+  const { data: meta } = await supabase
+    .from("admin_disc_profiles")
+    .select(
+      "assignment_id, employee_name, branch_name, position_name, ideal_primary, ideal_secondary, ideal_watch, submitted_at"
+    )
+    .eq("organization_id", organizationId)
+    .order("submitted_at", { ascending: false });
+
+  const metaRows = asRows(meta);
+  const assignmentIds = metaRows.map((row) => text(row.assignment_id)).filter(Boolean);
+  if (assignmentIds.length === 0) return [];
+
+  const { data: responses } = await supabase
+    .from("evaluation_responses")
+    .select(
+      "assignment_id, respondent_type, answer_value, most:most_option_id(disc_type), least:least_option_id(disc_type), question:question_id(validity_role)"
+    )
+    .eq("organization_id", organizationId)
+    .in("assignment_id", assignmentIds);
+
+  const selfPicks = new Map<string, TetradPick[]>();
+  const managerPicks = new Map<string, TetradPick[]>();
+  const validityByAssignment = new Map<string, ValidityAnswer[]>();
+  for (const response of asRows(responses)) {
+    const assignmentId = text(response.assignment_id);
+    const respondent = text(response.respondent_type, "self");
+    const role = (response.question as { validity_role?: unknown } | null)?.validity_role;
+    if (role === "social_desirability" || role === "honesty") {
+      if (respondent !== "self") continue; // validity scale is self-report only
+      const score = Number(response.answer_value);
+      if (Number.isFinite(score)) {
+        const list = validityByAssignment.get(assignmentId) ?? [];
+        list.push({ role, score });
+        validityByAssignment.set(assignmentId, list);
+      }
+      continue;
+    }
+    const mostType = toType((response.most as { disc_type?: unknown } | null)?.disc_type);
+    const leastType = toType((response.least as { disc_type?: unknown } | null)?.disc_type);
+    if (mostType && leastType) {
+      const target = respondent === "manager" ? managerPicks : selfPicks;
+      const list = target.get(assignmentId) ?? [];
+      list.push({ mostType, leastType });
+      target.set(assignmentId, list);
+    }
+  }
+
+  return metaRows.map((row) => {
+    const assignmentId = text(row.assignment_id);
+    const sPicks = selfPicks.get(assignmentId) ?? [];
+    const self = scoreDisc(sPicks, validityByAssignment.get(assignmentId) ?? []);
+    const mPicks = managerPicks.get(assignmentId) ?? [];
+    const hasManager = mPicks.length > 0;
+    const manager = hasManager ? scoreDisc(mPicks, []) : null;
+
+    const selfPrimary = sPicks.length > 0 ? self.primary : null;
+    const selfSecondary = sPicks.length > 0 ? self.secondary : null;
+    const managerPrimary = manager ? manager.primary : null;
+    const managerSecondary = manager ? manager.secondary : null;
+
+    let agreement: "match" | "partial" | "diverge" | null = null;
+    if (selfPrimary && managerPrimary) {
+      if (selfPrimary === managerPrimary) {
+        agreement = "match";
+      } else {
+        const selfSet = new Set([selfPrimary, selfSecondary].filter(Boolean));
+        const managerSet = new Set([managerPrimary, managerSecondary].filter(Boolean));
+        agreement = [...selfSet].some((type) => managerSet.has(type as DiscType))
+          ? "partial"
+          : "diverge";
+      }
+    }
+
+    return {
+      assignmentId,
+      employeeName: text(row.employee_name),
+      branchName: text(row.branch_name),
+      positionName: text(row.position_name),
+      scores: self.scores,
+      primaryType: selfPrimary,
+      secondaryType: selfSecondary,
+      reliable: self.reliable,
+      idealPrimary: toType(row.ideal_primary),
+      idealSecondary: toType(row.ideal_secondary),
+      watchType: toType(row.ideal_watch),
+      submittedAt: nullableText(row.submitted_at),
+      hasManager,
+      managerScores: manager ? manager.scores : { D: 0, I: 0, S: 0, C: 0 },
+      managerPrimary,
+      managerSecondary,
+      agreement
+    };
+  });
+}
+
+export type PositionFitTarget = {
+  positionId: string;
+  positionName: string;
+  primary: DiscType | null;
+  secondary: DiscType | null;
+  watch: DiscType | null;
+};
+
+export async function getPositionFitTargets(profile: Profile): Promise<PositionFitTarget[]> {
+  const supabase = await createSupabaseServerClient();
+  const organizationId = orgId(profile);
+  const toType = (value: unknown): DiscType | null => (isDiscType(value) ? value : null);
+
+  const [{ data: positions }, { data: fits }] = await Promise.all([
+    supabase
+      .from("positions")
+      .select("id, name_ar")
+      .eq("organization_id", organizationId)
+      .eq("active", true)
+      .eq("status", "active")
+      .order("name_ar", { ascending: true }),
+    supabase
+      .from("position_fit_profiles")
+      .select("position_id, primary_type, secondary_type, watch_type")
+      .eq("organization_id", organizationId)
+  ]);
+
+  const fitByPosition = new Map(
+    asRows(fits).map((fit) => [text(fit.position_id), fit])
+  );
+
+  return asRows(positions).map((position) => {
+    const fit = fitByPosition.get(text(position.id));
+    return {
+      positionId: text(position.id),
+      positionName: text(position.name_ar),
+      primary: toType(fit?.primary_type),
+      secondary: toType(fit?.secondary_type),
+      watch: toType(fit?.watch_type)
+    };
+  });
+}
+
+export type DiscHistoryEntry = {
+  assignmentId: string;
+  submittedAt: string | null;
+  scores: { D: number; I: number; S: number; C: number };
+  primaryType: DiscType | null;
+  secondaryType: DiscType | null;
+  reliable: boolean;
+};
+
+// Per-employee DISC history (oldest → newest) so the admin can see change over re-tests.
+export async function getEmployeeDiscHistory(
+  profile: Profile,
+  employeeId: string
+): Promise<DiscHistoryEntry[]> {
+  const supabase = await createSupabaseServerClient();
+  const organizationId = orgId(profile);
+  const toType = (value: unknown): DiscType | null => (isDiscType(value) ? value : null);
+
+  const { data: scoreRows } = await supabase
+    .from("evaluation_scores")
+    .select("assignment_id")
+    .eq("organization_id", organizationId)
+    .eq("employee_id", employeeId)
+    .eq("kind", "disc");
+
+  const assignmentIds = asRows(scoreRows).map((row) => text(row.assignment_id)).filter(Boolean);
+  if (assignmentIds.length === 0) return [];
+
+  const [{ data: assignments }, { data: responses }] = await Promise.all([
+    supabase.from("evaluation_assignments").select("id, submitted_at").in("id", assignmentIds),
+    supabase
+      .from("evaluation_responses")
+      .select(
+        "assignment_id, answer_value, most:most_option_id(disc_type), least:least_option_id(disc_type), question:question_id(validity_role)"
+      )
+      .eq("organization_id", organizationId)
+      .in("assignment_id", assignmentIds)
+  ]);
+
+  const submittedAt = new Map(
+    asRows(assignments).map((row) => [text(row.id), nullableText(row.submitted_at)])
+  );
+  const picksByAssignment = new Map<string, TetradPick[]>();
+  const validityByAssignment = new Map<string, ValidityAnswer[]>();
+  for (const response of asRows(responses)) {
+    const assignmentId = text(response.assignment_id);
+    const role = (response.question as { validity_role?: unknown } | null)?.validity_role;
+    if (role === "social_desirability" || role === "honesty") {
+      const score = Number(response.answer_value);
+      if (Number.isFinite(score)) {
+        const list = validityByAssignment.get(assignmentId) ?? [];
+        list.push({ role, score });
+        validityByAssignment.set(assignmentId, list);
+      }
+      continue;
+    }
+    const mostType = toType((response.most as { disc_type?: unknown } | null)?.disc_type);
+    const leastType = toType((response.least as { disc_type?: unknown } | null)?.disc_type);
+    if (mostType && leastType) {
+      const list = picksByAssignment.get(assignmentId) ?? [];
+      list.push({ mostType, leastType });
+      picksByAssignment.set(assignmentId, list);
+    }
+  }
+
+  return assignmentIds
+    .map((assignmentId) => {
+      const picks = picksByAssignment.get(assignmentId) ?? [];
+      const result = scoreDisc(picks, validityByAssignment.get(assignmentId) ?? []);
+      return {
+        assignmentId,
+        submittedAt: submittedAt.get(assignmentId) ?? null,
+        scores: result.scores,
+        primaryType: picks.length > 0 ? result.primary : null,
+        secondaryType: picks.length > 0 ? result.secondary : null,
+        reliable: result.reliable
+      };
+    })
+    .sort((a, b) => (a.submittedAt ?? "").localeCompare(b.submittedAt ?? ""));
+}
+
+export type ManagerRatingForm = {
+  assignmentId: string;
+  employeeName: string;
+  positionName: string;
+  tetrads: Array<{ questionId: string; options: Array<{ id: string; text: string }> }>;
+};
+
+// Loads the DISC tetrads (+ 4 options each) for a manager to rate an employee on. The
+// rating attaches to the employee's most recent assignment. Returns null if there's no
+// assignment or the position isn't a DISC one.
+export async function getManagerRatingForm(
+  profile: Profile,
+  employeeId: string
+): Promise<ManagerRatingForm | null> {
+  const supabase = await createSupabaseServerClient();
+  const organizationId = orgId(profile);
+
+  const { data: employee } = await supabase
+    .from("employees")
+    .select("full_name, position_id")
+    .eq("id", employeeId)
+    .eq("organization_id", organizationId)
+    .maybeSingle();
+  if (!employee) return null;
+
+  const { data: assignment } = await supabase
+    .from("evaluation_assignments")
+    .select("id, position_id")
+    .eq("employee_id", employeeId)
+    .eq("organization_id", organizationId)
+    .neq("status", "cancelled")
+    .order("assigned_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!assignment) return null;
+
+  const assignmentRow = assignment as Record<string, unknown>;
+  const positionId = text(assignmentRow.position_id);
+
+  const [{ data: position }, { data: questions }] = await Promise.all([
+    supabase.from("positions").select("name_ar").eq("id", positionId).maybeSingle(),
+    supabase
+      .from("questions")
+      .select("id, sort_order")
+      .eq("organization_id", organizationId)
+      .eq("position_id", positionId)
+      .eq("answer_type", "disc_tetrad")
+      .eq("active", true)
+      .eq("approval_status", "approved")
+      .order("sort_order", { ascending: true })
+  ]);
+
+  const questionIds = asRows(questions).map((q) => text(q.id));
+  if (questionIds.length === 0) return null;
+
+  const { data: options } = await supabase
+    .from("question_options")
+    .select("question_id, id, option_text_ar, sort_order")
+    .in("question_id", questionIds)
+    .order("sort_order", { ascending: true });
+
+  const optionsByQuestion = new Map<string, Array<{ id: string; text: string }>>();
+  for (const option of asRows(options)) {
+    const questionId = text(option.question_id);
+    const list = optionsByQuestion.get(questionId) ?? [];
+    list.push({ id: text(option.id), text: text(option.option_text_ar) });
+    optionsByQuestion.set(questionId, list);
+  }
+
+  return {
+    assignmentId: text(assignmentRow.id),
+    employeeName: text((employee as Record<string, unknown>).full_name),
+    positionName: text((position as Record<string, unknown> | null)?.name_ar, "غير محدد"),
+    tetrads: asRows(questions).map((q) => ({
+      questionId: text(q.id),
+      options: optionsByQuestion.get(text(q.id)) ?? []
     }))
   };
 }

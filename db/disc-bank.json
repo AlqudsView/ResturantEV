@@ -1,0 +1,57 @@
+{
+  "format": "disc",
+  "version": "2026.06",
+  "instrument": {
+    "tetrads": [
+      { "number": 1, "options": { "D": "النتيجة والإنجاز السريع", "I": "التواصل والحماس مع الناس", "S": "الاستقرار والثقة بالفريق", "C": "الدقة والترتيب" } },
+      { "number": 2, "options": { "D": "بقرّر بسرعة وبتحمّل المسؤولية", "I": "بقرّر حسب إحساسي وتفاعل الناس", "S": "بقرّر بعد ما أتأكد إنه الكل مرتاح", "C": "بقرّر بعد ما أدرس التفاصيل" } },
+      { "number": 3, "options": { "D": "تحت الضغط بصير أحزم وأسرع", "I": "تحت الضغط برفع المعنويات", "S": "تحت الضغط بضل هادي وثابت", "C": "تحت الضغط برجع للخطة والإجراءات" } },
+      { "number": 4, "options": { "D": "مع الفريق بوجّه وبحدّد المطلوب", "I": "مع الفريق بحفّز وبخلق جو إيجابي", "S": "مع الفريق بسمع وبسند وبصبر", "C": "مع الفريق بضبط المعايير وبتابع" } },
+      { "number": 5, "options": { "D": "بيزعجني البطء وعدم الحسم", "I": "بيزعجني الجمود وقلة التفاعل", "S": "بيزعجني التغيير المفاجئ والفوضى", "C": "بيزعجني الإهمال وعدم الدقة" } },
+      { "number": 6, "options": { "D": "تواصلي مباشر ومختصر", "I": "تواصلي ودّي ومتحمّس", "S": "تواصلي هادي ومطمئن", "C": "تواصلي دقيق ومفصّل" } },
+      { "number": 7, "options": { "D": "هدفي أكون الأول وأكسب التحدّي", "I": "هدفي أكون محبوب ومؤثّر", "S": "هدفي أبني علاقات وثقة", "C": "هدفي أوصل لأعلى جودة" } },
+      { "number": 8, "options": { "D": "بوقت الفراغ بدوّر على تحدّي جديد", "I": "بوقت الفراغ بتواصل مع الزملاء", "S": "بوقت الفراغ برتّب أموري بهدوء", "C": "بوقت الفراغ بدقّق وبحسّن" } },
+      { "number": 9, "options": { "D": "الجديد بدي أطبّقه فوراً", "I": "الجديد بحب أتعلّمه بالنقاش", "S": "الجديد بحب أتعلّمه بالتدريج", "C": "الجديد بدي أفهمه كامل قبل التطبيق" } },
+      { "number": 10, "options": { "D": "نجاح يومي إنجاز الأهداف", "I": "نجاح يومي أجواء حلوة وتقدير", "S": "نجاح يومي فريق منسجم", "C": "نجاح يومي شغل بلا أخطاء" } },
+      { "number": 11, "options": { "D": "لما يصير خطأ بصحّح المسار بسرعة", "I": "لما يصير خطأ بحافظ على الروح", "S": "لما يصير خطأ بهدّي الوضع", "C": "لما يصير خطأ بحلّل السبب" } },
+      { "number": 12, "options": { "D": "القيادة عندي أحسم وأقرّر", "I": "القيادة عندي ألهم وأحفّز", "S": "القيادة عندي أدعم وأستقر", "C": "القيادة عندي أنظّم وأضبط" } },
+      { "number": 13, "options": { "D": "أولويتي السرعة والنتيجة", "I": "أولويتي الناس والعلاقات", "S": "أولويتي الاستقرار والأمان", "C": "أولويتي الدقة والصح" } },
+      { "number": 14, "options": { "D": "بفتخر إني جريء وحاسم", "I": "بفتخر إني اجتماعي ومؤثّر", "S": "بفتخر إني صبور ومخلص", "C": "بفتخر إني منظّم ودقيق" } },
+      { "number": 15, "options": { "D": "بالاجتماع بدخل بالزبدة", "I": "بالاجتماع بفتح النقاش وبحمّس", "S": "بالاجتماع بسمع وبدوّر توافق", "C": "بالاجتماع بجهّز التفاصيل" } },
+      { "number": 16, "options": { "D": "التغيير بتبنّاه بسرعة", "I": "التغيير بتحمّس له", "S": "التغيير بفضّله متدرّج", "C": "التغيير بقبله لو مدروس" } },
+      { "number": 17, "options": { "D": "مع الزبون الصعب بحسم الموقف", "I": "مع الزبون الصعب بكسبه بالود", "S": "مع الزبون الصعب بهدّيه بالصبر", "C": "مع الزبون الصعب بحل المشكلة بالإجراء" } },
+      { "number": 18, "options": { "D": "بيحفّزني التحدّي والمنافسة", "I": "بيحفّزني التقدير والظهور", "S": "بيحفّزني الأمان والانتماء", "C": "بيحفّزني الإتقان والوضوح" } },
+      { "number": 19, "options": { "D": "بشتغل بسرعة وزخم", "I": "بشتغل بطاقة وتفاعل", "S": "بشتغل بثبات وانتظام", "C": "بشتغل بدقة ومنهجية" } },
+      { "number": 20, "options": { "D": "بالفريق بحب أكون القائد", "I": "بالفريق بحب أكون الروح", "S": "بالفريق بحب أكون السند", "C": "بالفريق بحب أكون الخبير" } },
+      { "number": 21, "options": { "D": "بالتخطيط بركّز على الهدف النهائي", "I": "بالتخطيط بتخيّل الصورة الكبيرة", "S": "بالتخطيط بمشي خطوة خطوة", "C": "بالتخطيط بفصّل كل بند" } },
+      { "number": 22, "options": { "D": "بيرضيني إني أنجز وأكسب", "I": "بيرضيني إني أأثّر وأكون محبوب", "S": "بيرضيني إني أبني ثقة", "C": "بيرضيني إني أوصل للكمال" } }
+    ],
+    "validity": [
+      { "number": 23, "text_ar": "ولا مرة فقدت أعصابي بالشغل مهما كان الضغط.", "validity_role": "social_desirability" },
+      { "number": 24, "text_ar": "أحياناً بأجّل المهمة الصعبة لآخر لحظة.", "validity_role": "honesty" },
+      { "number": 25, "text_ar": "بعض الأحيان بنرفز من زملائي.", "validity_role": "honesty" }
+    ]
+  },
+  "positions": [
+    { "position_ar": "مدير المطعم", "position_en": "Restaurant Manager", "fit": { "primary": "D", "secondary": "C", "watch": "I" } },
+    { "position_ar": "مساعد مدير المطعم", "position_en": "Assistant Restaurant Manager", "fit": { "primary": "C", "secondary": "S", "watch": "D" } },
+    { "position_ar": "الشيف التنفيذي", "position_en": "Executive Chef", "fit": { "primary": "D", "secondary": "C", "watch": "S" } },
+    { "position_ar": "مساعد الشيف التنفيذي", "position_en": "Sous Chef", "fit": { "primary": "C", "secondary": "D", "watch": "I" } },
+    { "position_ar": "شيف قسم", "position_en": "Chef de Partie", "fit": { "primary": "C", "secondary": "S", "watch": "D" } },
+    { "position_ar": "كومي شيف / طباخ خط", "position_en": "Commis Chef / Line Cook", "fit": { "primary": "C", "secondary": "S", "watch": "D" } },
+    { "position_ar": "طباخ تحضير", "position_en": "Prep Cook", "fit": { "primary": "C", "secondary": "S", "watch": "I" } },
+    { "position_ar": "شيف حلويات / خباز", "position_en": "Pastry Chef / Baker", "fit": { "primary": "C", "secondary": "S", "watch": "D" } },
+    { "position_ar": "ستيوارد / غسيل صحون", "position_en": "Steward / Dishwasher", "fit": { "primary": "S", "secondary": "C", "watch": "D" } },
+    { "position_ar": "كابتن صالة / رئيس الويترز", "position_en": "Head Waiter / Floor Captain", "fit": { "primary": "I", "secondary": "D", "watch": "C" } },
+    { "position_ar": "ويتر", "position_en": "Waiter", "fit": { "primary": "I", "secondary": "S", "watch": "C" } },
+    { "position_ar": "هوست / مضيف استقبال", "position_en": "Host / Hostess", "fit": { "primary": "I", "secondary": "S", "watch": "D" } },
+    { "position_ar": "رنر طعام", "position_en": "Food Runner", "fit": { "primary": "S", "secondary": "C", "watch": "I" } },
+    { "position_ar": "باريستا", "position_en": "Barista", "fit": { "primary": "C", "secondary": "I", "watch": "D" } },
+    { "position_ar": "بارتندر", "position_en": "Bartender", "fit": { "primary": "I", "secondary": "D", "watch": "S" } },
+    { "position_ar": "كاشير", "position_en": "Cashier", "fit": { "primary": "C", "secondary": "S", "watch": "I" } },
+    { "position_ar": "أمين مستودع / موظف استلام", "position_en": "Storekeeper / Receiving Clerk", "fit": { "primary": "C", "secondary": "S", "watch": "I" } },
+    { "position_ar": "عامل نظافة", "position_en": "Cleaner", "fit": { "primary": "S", "secondary": "C", "watch": "D" } },
+    { "position_ar": "مدير الموارد البشرية", "position_en": "Human Resources Manager", "fit": { "primary": "I", "secondary": "S", "watch": "D" } },
+    { "position_ar": "منسق الدليفري والتيك أواي", "position_en": "Delivery and Takeaway Coordinator", "fit": { "primary": "D", "secondary": "C", "watch": "S" } }
+  ]
+}
